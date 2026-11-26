@@ -1,0 +1,528 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>GC Scan Rate</title>
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);
+  color-scheme:light;
+  --bg:#f4f6f8;--card:#ffffff;--fg:#16202b;--muted:#566474;--line:#d9dee4;--soft:#eef1f4;
+  --pri:#0a7a6a;--pri-s:#dcf2ee;--sec:#6a3fb5;--sec-s:#ebe4f7;
+  --bA:#1f5fbf;--bD:#b4531f;--bO:#5b6877;--bR:#b02a6b;--bad:#b42318;--bad-s:#fde8e6;--on:#ffffff}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;
+  --bg:#12171d;--card:#1b222a;--fg:#e9eef3;--muted:#9fb0c0;--line:#2c3743;--soft:#232d37;
+  --pri:#3cc4ae;--pri-s:#14352f;--sec:#b595f0;--sec-s:#2a2140;
+  --bA:#6ea2f5;--bD:#f0985f;--bO:#9fb0c0;--bR:#f27aa6;--bad:#ff8a7e;--bad-s:#3a1f1c;--on:#0b1218}}
+:root[data-theme="dark"]{color-scheme:dark;
+  --bg:#12171d;--card:#1b222a;--fg:#e9eef3;--muted:#9fb0c0;--line:#2c3743;--soft:#232d37;
+  --pri:#3cc4ae;--pri-s:#14352f;--sec:#b595f0;--sec-s:#2a2140;
+  --bA:#6ea2f5;--bD:#f0985f;--bO:#9fb0c0;--bR:#f27aa6;--bad:#ff8a7e;--bad-s:#3a1f1c;--on:#0b1218}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*,*::before,*::after{box-sizing:inherit}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+[hidden]{display:none!important}
+.wrap{max-width:1100px;margin:0 auto;padding:16px}
+h1{font-size:24px;margin:4px 0 2px}
+.note{color:var(--muted);font-size:14px;margin:0}
+.tabs{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:16px 0}
+.tab{border:2px solid var(--line);background:var(--card);color:var(--fg);border-radius:14px;padding:10px 14px;text-align:left;font:inherit;font-weight:700;font-size:17px;cursor:pointer;min-height:60px}
+.tab small{display:block;font-weight:500;font-size:13px;color:var(--muted)}
+.tab[data-t="P"][aria-selected="true"]{background:var(--pri);border-color:var(--pri);color:var(--on)}
+.tab[data-t="S"][aria-selected="true"]{background:var(--sec);border-color:var(--sec);color:var(--on)}
+.tab[aria-selected="true"] small{color:inherit;opacity:.92}
+.panel.P{--acc:var(--pri);--accs:var(--pri-s)}
+.panel.S{--acc:var(--sec);--accs:var(--sec-s)}
+.pband{background:var(--acc);color:var(--on);border-radius:14px 14px 0 0;padding:12px 16px;display:flex;flex-wrap:wrap;gap:4px 12px;justify-content:space-between;align-items:baseline}
+.pband h2{margin:0;font-size:18px;letter-spacing:.04em;text-transform:uppercase}
+.fname{font-size:13px;opacity:.92;overflow-wrap:anywhere}
+.pbody{background:var(--card);border:1px solid var(--line);border-top:0;border-radius:0 0 14px 14px;padding:16px}
+.btn{min-height:46px;padding:0 18px;border-radius:12px;border:2px solid var(--acc);background:var(--card);color:var(--acc);font:inherit;font-weight:700;cursor:pointer}
+.btn.solid{background:var(--acc);color:var(--on)}
+.btn:focus-visible,.tab:focus-visible,.chip:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.bar{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:14px}
+.drop{border:2px dashed var(--acc);background:var(--accs);border-radius:14px;padding:28px 16px;text-align:center}
+.drop.over{outline:3px solid var(--acc)}
+.drop .big{font-size:19px;font-weight:700;margin:0 0 6px}
+.drop .small{color:var(--muted);font-size:14px;margin:8px 0 0}
+.steps{margin:16px 0 0;padding-left:22px;color:var(--muted)}
+.steps li{margin:4px 0}
+.err{background:var(--bad-s);color:var(--bad);border-radius:10px;padding:12px 14px;margin:0 0 14px;font-weight:600}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:14px}
+.cards div{background:var(--soft);border-radius:12px;padding:10px 14px}
+.cards .l{color:var(--muted);font-size:13px}
+.cards .v{font-size:26px;font-weight:800;font-variant-numeric:tabular-nums}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
+.chip{min-height:44px;padding:4px 14px;border-radius:999px;border:2px solid var(--line);background:var(--card);color:var(--fg);font:inherit;font-size:15px;cursor:pointer;text-align:left}
+.chip small{display:block;color:var(--muted);font-size:12px;line-height:1.2}
+.chip[aria-pressed="true"]{background:var(--acc);border-color:var(--acc);color:var(--on)}
+.chip[aria-pressed="true"] small{color:inherit;opacity:.92}
+.tools{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:14px}
+.tools input,.tools select{min-height:46px;border-radius:12px;border:2px solid var(--line);background:var(--card);color:var(--fg);font:inherit;padding:0 12px}
+.tools input{flex:1 1 240px}
+.count{color:var(--muted);font-size:14px;margin:0 0 10px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:12px}
+.gc{border:1px solid var(--line);border-radius:12px;padding:12px;background:var(--card)}
+.gh{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}
+.gc h3{margin:0;font-size:17px;overflow-wrap:anywhere}
+.gc .sub{margin:2px 0 0;color:var(--muted);font-size:13px;overflow-wrap:anywhere}
+.gc .nots{color:var(--bad)}
+.pills{display:flex;flex-wrap:wrap;gap:4px;justify-content:flex-end}
+.bp{display:inline-block;border-radius:6px;padding:2px 8px;font-size:12px;font-weight:700;color:var(--on);white-space:nowrap}
+.bp.A{background:var(--bA)}.bp.D{background:var(--bD)}.bp.O{background:var(--bO)}.bp.R{background:var(--bR)}
+.nums{display:flex;flex-wrap:wrap;gap:4px 14px;margin:10px 0 6px;font-size:14px;color:var(--muted)}
+.nums b{color:var(--fg);font-size:16px}
+.hrs{list-style:none;margin:8px 0 0;padding:0}
+.hrs li{margin:0 0 8px}
+.row{display:grid;grid-template-columns:104px 1fr 54px;gap:8px;align-items:center;font-size:14px}
+.hb{height:10px;background:var(--soft);border-radius:5px;overflow:hidden}
+.hb i{display:block;height:100%;background:var(--acc);border-radius:5px}
+.hv{text-align:right;font-weight:800;font-variant-numeric:tabular-nums}
+.lays{font-size:12px;color:var(--muted);margin:1px 0 0}
+.lays span{display:inline-block;margin-right:10px;overflow-wrap:anywhere}
+.lays b{font-weight:800}.lays b.A{color:var(--bA)}.lays b.D{color:var(--bD)}.lays b.O{color:var(--bO)}.lays b.R{color:var(--bR)}
+.none{color:var(--muted);margin:10px 0 0}
+details{margin-top:16px}
+summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center}
+.tw{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left}
+th.n,td.n{text-align:right;font-variant-numeric:tabular-nums}
+.foot{color:var(--muted);font-size:13px;margin:16px 0 0}
+.check{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-top:16px}
+.check h2{margin:0 0 4px;font-size:19px}
+.check label{display:block;font-weight:600;margin:8px 0 6px}
+.crow{display:flex;flex-wrap:wrap;gap:10px}
+#vid{flex:1 1 180px;max-width:260px;min-height:56px;border-radius:12px;border:2px solid var(--line);background:var(--card);color:var(--fg);font:inherit;font-size:28px;font-weight:800;letter-spacing:.2em;text-align:center;padding:0 12px}
+#vid:focus-visible{outline:3px solid var(--pri);outline-offset:2px}
+.check .btn{--acc:var(--pri)}
+#checkOut{margin-top:12px}
+.who{margin:4px 0 12px}.who h3{margin:0;font-size:20px}.who .sub{margin:2px 0 0;color:var(--muted);font-size:14px}
+.cband{background:var(--acc);color:var(--on);font-weight:800;letter-spacing:.04em;text-transform:uppercase;padding:8px 14px;border-radius:12px 12px 0 0;margin-top:12px}
+.cbody{border:1px solid var(--line);border-top:0;border-radius:0 0 12px 12px;padding:12px}
+.cbody .nums{margin-top:0}
+.pick{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.pick .btn{--acc:var(--pri)}
+.sec{font-size:18px;margin:18px 0 10px}
+.rep{margin:4px 0 18px;padding-top:4px;border-top:1px solid var(--line)}
+.preview{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:12px;background:#fff;margin:6px 0 12px}
+.ta{width:100%;min-height:140px;border-radius:12px;border:2px solid var(--line);background:var(--card);color:var(--fg);font:14px/1.4 ui-monospace,Menlo,Consolas,monospace;padding:10px;margin-top:10px}
+.hchips{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px;margin-bottom:10px}
+.hchips .chip{flex:0 0 auto}
+.more{display:block;margin:14px auto 0}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(20px + env(safe-area-inset-bottom,0px));background:var(--fg);color:var(--bg);padding:12px 16px;border-radius:12px;font-weight:600;max-width:90%}
+@media (max-width:560px){h1{font-size:21px}.wrap{padding:12px}.btn{flex:1 1 100%}.tab{font-size:16px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>GC Scan Rate</h1>
+    <p class="note" id="gcnote"></p>
+  </header>
+
+  <section class="check" id="check" aria-label="Check a GC">
+    <h2>Check a GC</h2>
+    <label for="vid">Type the last 5 digits of the Valinor ID</label>
+    <div class="crow"><input id="vid" type="text" inputmode="numeric" maxlength="5" placeholder="12543" autocomplete="off" aria-label="Last 5 digits of Valinor ID"><button class="btn solid" id="vidGo" type="button">Check</button></div>
+    <div id="checkOut" aria-live="polite"></div>
+  </section>
+
+  <nav class="tabs" role="tablist" aria-label="Scan process">
+    <button class="tab" role="tab" id="tabP" data-t="P" aria-selected="true" aria-controls="panelP">Primary<small id="badgeP">Upload file</small></button>
+    <button class="tab" role="tab" id="tabS" data-t="S" aria-selected="false" aria-controls="panelS">Secondary<small id="badgeS">Upload file</small></button>
+  </nav>
+
+  <main id="main">
+    <section class="panel P" id="panelP" data-tab="P" role="tabpanel" aria-labelledby="tabP"></section>
+    <section class="panel S" id="panelS" data-tab="S" role="tabpanel" aria-labelledby="tabS" hidden></section>
+  </main>
+
+  <p class="foot">Your scan files are not saved or sent anywhere. They are read on your device each time. The GC list is already saved inside this page. To change it, send the new list to the page owner. Accounts without a phone number (like sorter machines) are listed by their account name and are counted in the totals. FMRTS layouts are not included in any report.</p>
+</div>
+<div class="toast" id="toast" role="status" hidden></div>
+<input type="file" id="fileP" accept=".csv,.tsv,.txt,.xlsx,.xls,.xlsm" hidden>
+<input type="file" id="fileS" accept=".csv,.tsv,.txt,.xlsx,.xls,.xlsm" hidden>
+<script id="gcdata" type="application/json">[["Manveer Singh","8882787725","SFXPROD12536"],["Rajat","8851860581","SFXPROD12543"],["Bhupender Pratap Singh","7217674821","SFXPROD12539"],["Abhishek","9667358372","SFXPROD15905"],["Nitin Sharma","8799726529","SFXPROD12545"],["Pradeep Kumar","8076535607","SFXPROD12551"],["Pan Singh","9990012230","SFXPROD12552"],["Rohit Kumar","9811418469","SFXPROD12553"],["Harsh Kumar Yadav","9616709336","SFXPROD12565"],["Tej Bhan Puri","9650953206","SFXPROD12566"],["Boby Kumar","9758697427","SFXPROD12575"],["Krishna Verma","9871159825","SFXPROD12578"],["Yashwir Singh","9773987533","SFXPROD12579"],["Shubham Sharma","7523855136","SFXPROD12580"],["Shubam","9818909233","SFXPROD12588"],["Vishal Kumar","9412354400","SFXPROD12591"],["Pawan Kumar","7898500911","SFXPROD12597"],["Ravi Kumar Singh","9634156012","SFXPROD12603"],["Sunny","9718469395","SFXPROD12606"],["Sabbir Mohammad","8882320159","SFXPROD12608"],["Sandeep","9560664821","SFXPROD12609"],["Dharmender","9891557118","SFXPROD12611"],["Sachin Kumar Bhaiya","8486526522","SFXPROD12616"],["Dinesh Kumar","8577016399","SFXPROD12617"],["Mohit Singh","8851359126","SFXPROD12632"],["Indra Jeet","8750680261","SFXPROD12633"],["Akash kumar","9520058281","SFXPROD12640"],["Ravinder kumar","7053237391","SFXPROD16834"],["Akash Chauhan","9560588929","SFXPROD12652"],["Pradeep ahirwar","9993029488","SFXPROD12653"],["Anil Kumar Mishra","9936681216","SFXPROD12655"],["Ashok kumar","9311021716","SFXPROD12658"],["Sonu","7065253816","SFXPROD12659"],["Sameer","9650435631","SFXPROD15902"],["Dipankar das","9870168735","SFXPROD15907"],["Manish Kumar","9911608217","SFXPROD15819"],["Karan Choudhary","9818928933","SFXPROD12674"],["Sunil kumar","9548145840","SFXPROD12680"],["Vijay Prtap Mourya","9811228395","SFXPROD15910"],["Rana prasad","9801984203","SFXPROD15899"],["Pankaj Prasad","8586827522","SFXPROD16960"],["Chhotu","6393487230","SFXPROD15843"],["Sunil Kumar","8585994799","SFXPROD12688"],["Vikas","8103581856","SFXPROD15816"],["Pawan","8527781095","SFXPROD12690"],["Dharmendra Kumar","9161213863","SFXPROD12691"],["Mahendra Kumar","9785478670","SFXPROD12698"],["Amit Kumar Singh","8527547729","SFXPROD12700"],["Pawan kumar upadhyay","9990027054","SFXPROD12701"],["Rahul Kumar Yadav","8810433464","SFXPROD16188"],["Sanjeev Sahni","9625549034","SFXPROD15836"],["Lalit","9953404223","SFXPROD16079"],["Vikas","8920876124","SFXPROD15833"],["Ishoo yadav","7300721125","SFXPROD12718"],["Gaurav kumar","7983167293","SFXPROD12723"],["Ajeet Kumar","7007934325","SFXPROD16943"],["Yogesh kumar","9818090431","SFXPROD15925"],["Kundan Kumar","9220469624","SFXPROD15837"],["Sameem","8375966285","SFXPROD12763"],["Hajari lal","7053985617","SFXPROD12768"],["Suraj Kumar","8957312287","SFXPROD15900"],["Sunil Singh","6301693714","SFXPROD17100"],["Manoj yadav","7393819383","SFXPROD15820"],["Aman Singh","9136157130","SFXPROD15810"],["Golu Kumar","9060572495","SFXPROD12755"],["Raju","8595593863","SFXPROD15832"],["Md Sahel","8293770474","SFXPROD13284"],["Sachin","9259705769","SFXPROD16286"],["Vishal","9560858068","SFXPROD12749"],["Sunil","8607146583","SFXPROD13231"],["Amit","9599621059","SFXPROD16832"],["Ram Dutt","8527005181","SFXPROD16264"],["Amarjeet","9580656594","SFXPROD16870"],["Ajeet kumar","9354239302","SFXPROD16885"],["Santosh Kumar","9810365684","SFXPROD15846"],["Manish Singh Mer","7088318203","SFXPROD16945"],["Md Irshad","8851214807","SFXPROD16830"],["Rahul dhaked","9351919059","SFXPROD15817"],["Rohit singh","9319308411","SFXPROD12797"],["Anand","8512061029","SFXPROD16890"],["Sonu","9992632168","SFXPROD17179"],["Himanshu yadav","9289489954","SFXPROD12801"],["Ram Murat","7838719583","SFXPROD15911"],["Joni","8755147959","SFXPROD12811"],["Virender","9812830290","SFXPROD12813"],["Shabir Mohamd","8920688205","SFXPROD12816"],["Sonu","9289662387","SFXPROD16954"],["Raju Yadav","7834992294","SFXPROD12823"],["Ankush Kumar","7011091898","SFXPROD15813"],["Mangal Bharti","8127514577","SFXPROD16629"],["Deepak Kumar","9568918685","SFXPROD13288"],["John sina","9289099261","SFXPROD13458"],["Yeshveer Singh","8938088702","SFXPROD14191"],["Hari prakash","9990071574","SFXPROD14218"],["Tanmoy Mondal","9593546954","SFXPROD14192"],["Vikas","9971356774","SFXPROD17005"],["Abhishek","8448244417","SFXPROD14939"],["Karan Kumar","8920589048","SFXPROD14927"],["Vikas Kumar","6398652535","SFXPROD15157"],["Manish ahirwar","8103649673","SFXPROD15246"],["Ujjaval","8395049984","SFXPROD15275"],["Gopi kumar","9582682918","SFXPROD16013"],["Abhishek","8171060798","SFXPROD16008"],["Kartik Kumar","6204840094","SFXPROD16051"],["Roshan Kumar","8178754807","SFXPROD16109"],["Anurag","9718465037","SFXPROD12625"],["Arun","9198209057","SFXPROD17653"],["Madan","8512850733","SFXPROD17603"],["Santosh Kumar Singh","8929286538","SFXPROD17713"],["Jatin","9718099695","SFXPROD12637"],["Devraj kumar","9229513673","SFXPROD17856"],["Aslam","7011095072","SFXPROD18365"],["Sumit","9220263448","SFXPROD17702"],["Anand kumar gupta","7503128869","SFXPROD19590"],["Neeraj Kumar","8395094421","SFXPROD19986"],["Ashish","7683053660","SFXPROD20822"],["Vikash","9990096012","SFXPROD21564"],["Amit Chouhan","7701887053","SFXPROD21560"],["Abhishek Kumar","9971204201","SFXPROD20845"],["Vishwajeet","9319540102","SFXPROD20833"],["Ajay Kumar","8920710055","SFXPROD21737"],["Nitish Kumar","8287723019","SFXPROD21736"],["Sandeep kumar","8287734156","SFXPROD22276"],["Anand Ahirwar","8368375007","SFXPROD19585"],["Rishi Kumar","9718065553","SFXPROD22270"],["Ajay Jain","7053740207","SFXPROD19824"],["Deepak Manjhi","8810593305","SFXPROD19823"],["Gagan","7982065521","SFXPROD23203"],["Hirdesh raghav","9560446713","SFXPROD23470"],["Govind kumar","8851869679","SFXPROD24248"],["Aanand Kumar","8084330164","SFXPROD25116"],["Fardeen Khan","8130569117","SFXPROD25691"],["Omendra kumar","7830661189","SFXPROD26100"],["Vinod kumar","8979306731","SFXPROD26089"],["Ramesh Kumar","9069018918","SFXPROD25974"],["Deshraj","8707796783","SFXPROD27151"],["Vivek gaur","7428843242","SFXPROD12757"],["Arun kumar","7535986687","SFXPROD12678"],["Sanee","9311068381","SFXPROD12639"],["Kuldeep","9149035198","SFXPROD25780"],["Kanhaiya Kumar","8292105663","SFXPROD27948"],["Shiv Kumar","9910582614","SFXPROD27938"],["Munesh kumar","7065780278","SFXPROD28056"],["Rajesh","9771799427","SFXPROD28155"],["Rohit Kumar","8826022571","SFXPROD28303"],["Kundan Kumar","7634996573","SFXPROD17844"],["Akash Panchal","8700466619","SFXPROD28361"],["Rohit kumar","9310049516","SFXPROD28324"],["Sumit Kumar","8957642561","SFXPROD12618"],["Amit saini","8882927986","SFXPROD28723"],["Vivek Shokeen","9821930469","SFXPROD28756"],["Gopal Bharti","9990480579","SFXPROD28667"],["Vasudev","7042599251","SFXPROD28781"],["Satyam singh","7827420410","SFXPROD29167"],["Dipak kumar","7763890628","SFXPROD28296"],["Pappu Yadav","9984538663","SFXPROD29265"],["Sandeep Kumar","9648241931","SFXPROD13756"],["Durgesh Kumar","7887219038","SFXPROD31207"],["Vikas Kumar","9958538796","SFXPROD12710"],["Sachin Kumar","7666326515","SFXPROD32020"],["Nantun","7838072395","SFXPROD12769"],["Abhishek","6392256834","SFXPROD12734"],["Vikash kumar","9718839428","SFXPROD33419"],["Dharmender Kumar","8802567005","SFXPROD33410"],["Vikas maurya","9129634867","SFXPROD12594"],["Naresh kumar","7654230947","SFXPROD33533"],["Ankit kumar","8651319846","SFXPROD33435"],["Shivam yadav","6392373023","SFXPROD33603"],["Nagendra Das","9113413784","SFXPROD33683"],["Roshan kumar","7250389824","SFXPROD33784"],["Rinku yadav","8318441505","SFXPROD33800"],["Sooraj kumar","8874449870","SFXPROD33958"],["Virendra","8471042724","SFXPROD34143"],["Subhash prasad","9599726581","SFXPROD15998"],["Kundan kumar","9205982716","SFXPROD12548"],["Sovindra raja anuragi","9644544273","SFXPROD15826"],["Amit kumar","7838377368","SFXPROD15959"],["Shambhu Pandit","7838107140","SFXPROD34419"],["Rahul","8396066322","SFXPROD34482"],["Anish Kumar","6206227116","SFXPROD14207"],["Ram Kishor","9839639343","SFXPROD34508"],["Rahul yadav","8826554443","SFXPROD34614"],["Chand Mohammad","9971241714","SFXPROD12713"],["Sandeep Kumar","7388988600","SFXPROD35048"],["Sonu","8800397147","SFXPROD16882"],["Pawan Kumar","9310872615","SFXPROD12596"],["Siddharth Singh","9354105951","SFXPROD12558"],["Bhirgu nath","9555328865","SFXPROD35490"],["Ram niwash","9305413998","SFXPROD34652"],["Aman Singh","9310011203","SFXPROD35449"],["Tejbahadur Dube","9205424070","SFXPROD16881"],["Sumit","9953163088","SFXPROD36035"],["Krish tiwari","8750899264","SFXPROD36067"],["Rakesh kumar","9310738436","SFXPROD12657"],["Nitin","8506804057","SFXPROD36570"],["Mukesh yadav","8423944813","SFXPROD12720"],["Surjeet","7982026094","SFXPROD15160"],["MD m nawab alam","7739795256","SFXPROD16827"],["Rajindra","7390942816","SFXPROD42413"],["Dilip Kumar","8176895104","SFXPROD42418"],["Gajendra singh","8958851836","SFXPROD16912"],["Raj Kumar Rai","9229032174","SFXPROD38240"],["Prem ravat","8448238059","SFXPROD12697"],["Vinay Kumar","7011744797","SFXPROD42731"],["Rajdev Pandit","7827875493","SFXPROD42728"],["Ankit Kumar","9520005429","SFXPROD17666"],["Pramod Kumar","9548267985","SFXPROD19817"],["Sohib","8650676082","SFXPROD43574"],["Golu","7398518622","SFXPROD44622"],["Rahul Ahirwar","8295831806","SFXPROD42588"],["Vishal","8954016585","SFXPROD41254"],["Ravindra kumar","9717805102","SFXPROD44888"],["Abhishek kumar","8448549685","SFXPROD45214"],["Saddam khan","7291059786","SFXPROD17700"],["Sateesh kumar ahirwar","8815386506","SFXPROD45224"],["Santosh Kumar","8745060944","SFXPROD45215"],["Suman kumar","9534344751","SFXPROD45635"],["Shahzad","9319293969","SFXPROD13709"],["Ram partap","7488475688","SFXPROD45266"],["Rahul","9990012766","SFXPROD12542"],["Surya Pratap","7820046216","SFXPROD46437"],["Nirmal Kumar","8800860393","SFXPROD46424"],["Rajeev Kumar","8628886393","SFXPROD46479"],["Rajesh","7982560997","SFXPROD12598"],["Indrajeet Kumar","7368855250","SFXPROD47588"],["Dev Vrat Shukla","8595787233","SFXPROD47261"],["Vicky prasad","8368458380","SFXPROD45906"],["Akash kumar","7052516041","SFXPROD12592"],["Puran Chandra","9220817274","SFXPROD48467"],["Ankit ahirwar","9977670995","SFXPROD48746"],["Amit Kumar Baitha","9773759019","SFXPROD49328"],["Yogesh","8533918633","SFXPROD49645"],["Mukesh kumar","9105623849","SFXPROD16126"],["Manish Kushwaha","8882911924","SFXPROD49970"],["Vikash kumar","8851241263","SFXPROD16972"],["Nishant","9911912325","SFXPROD15812"],["Dore Lal","7525078996","SFXPROD49762"],["Vijay pal","9369422948","SFXPROD50458"],["Chandan kumar yadav","9060874127","SFXPROD12798"],["Md Irfan Alam","7672978044","SFXPROD50711"],["Govind","7906262763","SFXPROD50825"],["Roushan kumar","8809501815","SFXPROD50845"],["Alok kumar singh","7048949901","SFXPROD15856"],["Dinesh Kumar","7417352288","SFXPROD50849"],["Krishna Kumar","9891476914","SFXPROD12726"],["Akash kumar","8294822299","SFXPROD25817"],["Rahul","7827746889","SFXPROD51073"],["Sandeepkumar","9508046991","SFXPROD17852"],["Rohan","7835881252","SFXPROD15814"],["Pramod","8448518115","SFXPROD22518"],["Anuj kumar","9310368187","SFXPROD51229"],["Ankush","9219223725","SFXPROD51238"],["Om Prakash ahirwar","8178299765","SFXPROD51396"],["Santosh kumar","7042693461","SFXPROD49761"],["Satendra Singh","9717324763","SFXPROD51397"],["Praveen Gupta","9354292992","SFXPROD50850"],["Anil Kumar","7982957947","SFXPROD28356"],["Saurav singh","7626852834","SFXPROD51616"],["Roshan lal","6392613194","SFXPROD49877"],["Nayan Kumar","9296049244","SFXPROD53068"],["Pradip Kumar","7068969370","SFXPROD53391"],["Sachin","8175056458","SFXPROD53380"],["Niraj Kumar","9661194666","SFXPROD17854"],["Kuldeep","8957863221","SFXPROD53595"],["Amar","7669686948","SFXPROD54188"],["Deepak Kumar","8474949764","SFXPROD52218"],["Shiv Bahadur","9984384939","SFXPROD20655"],["Roshan","8076994618","SFXPROD54189"],["Virendra kumar","9936586935","SFXPROD54207"],["Ravi Kumar","8595922794","SFXPROD44856"],["Rishiraj","9310256274","SFXPROD47120"],["Santosh Kumar","9821449459","SFXPROD57124"],["Sandeep Kumar","7395032458","SFXPROD58062"],["Atul Kumar","9839555669","SFXPROD58066"],["Shivam","8881701512","SFXPROD58064"],["Dhan Prasad Pal","8287092500","SFXPROD50714"],["Virendra Kumar","8382084118","SFXPROD57774"],["Ravindra Kumar","6393633653","SFXPROD15841"],["Saroj Anshu Raju","9511361485","SFXPROD52054"],["Manish Kumar","9310947201","SFXPROD15931"],["Shilu","8929230459","SFXPROD46665"],["Nitesh","8957220895","SFXPROD57984"],["Pintu Kumar","9525229118","SFXPROD34520"],["Rehan","7827640390","SFXPROD58098"],["Ranjan kumar","7368895295","SFXPROD44945"],["Dinesh Kumar","9369843582","SFXPROD57814"],["Palvinder Singh","9560546421","SFXPROD58124"],["Pankaj Kumar","9335481900","SFXPROD57822"],["Nand Kishor Ray","9667961732","SFXPROD15821"],["Sonu Khan","8527029019","SFXPROD12728"],["Satish","9310069524","SFXPROD15901"],["Anil Serivas","8076039644","SFXPROD21551"],["Sajan Kumar","9060041394","SFXPROD58236"],["Vishal","8130633238","SFXPROD58354"],["Abhishek Kumar","8750097095","SFXPROD58414"],["Md aarish","9870358272","SFXPROD45535"],["Md faruk","9625554642","SFXPROD58778"],["Rupan Kumar Ray","7631055400","SFXPROD58788"],["Manoj Singh Aneriya","9760642912","SFXPROD38657"],["Amit Kumar","9773702104","SFXPROD38428"],["Updesh Kumar","7895270362","SFXPROD29197"],["Deepak yadav","9956832088","SFXPROD59000"],["Vishal","7408048644","SFXPROD58287"],["Vikrant Kumar","8417096108","SFXPROD59551"],["Mam chand","9999632021","SFXPROD59376"],["Alok kumar","8826018958","SFXPROD59219"],["Amit manjhi","8375023826","SFXPROD20824"],["Badal","8076408748","SFXPROD31517"],["Ankush Kumar","9263038464","SFXPROD59504"],["Subhash Chandra Ahirwar","7415135709","SFXPROD12745"],["Niraj kumar","6397290154","SFXPROD59650"],["Suresh kumar","9582182694","SFXPROD47189"],["Ajay Kumar","7570801029","SFXPROD60177"],["Mohd Kaleem","9540302565","SFXPROD28343"],["Prabhash Kumar","9955709197","SFXPROD60131"],["Prashant","7817026296","SFXPROD34510"],["Ankush","9026284622","SFXPROD60302"],["Shubham yadav","9219472164","SFXPROD58817"],["Divyansh","9125992948","SFXPROD60560"],["Nitish Kumar Mandal","7903314680","SFXPROD60571"],["Prince Kumar","8788572916","SFXPROD46910"],["Dhiraj kumar","7481846307","SFXPROD60092"],["Sateesh","7080403554","SFXPROD60071"],["Sumit kumar","7491914201","SFXPROD31248"],["Milen singh chauhan","9821558667","SFXPROD60134"],["Shankar Kumar das","9903350143","SFXPROD60195"],["Chandan kumar verma","9718475328","SFXPROD60188"],["Ashu sonwani","7838056865","SFXPROD60415"],["Kuldeep kumar","7529987414","SFXPROD60495"],["Ankit yadav","8090977334","SFXPROD60513"],["Dinesh","9953531800","SFXPROD60583"],["Ravi","9310728048","SFXPROD60598"],["Sanjeev Kumar","9721443921","SFXPROD59313"],["Tauhid Alam","8368745211","SFXPROD60896"],["Aditya","9793299560","SFXPROD50161"],["Ranjeet Kumar","8287995568","SFXPROD12629"],["Samar jeet yadav","9695500482","SFXPROD60524"],["Bharat","8860978720","SFXPROD60899"],["Prashant Tripathi","9289208509","SFXPROD60903"],["Ram Kumar Sahu","9211844387","SFXPROD60946"],["Sonu Kumar","6379361568","SFXPROD60949"],["Abhishek pal","9076712578","SFXPROD60954"],["Rahul","9773608234","SFXPROD61296"],["Chandan kumar","9142372590","SFXPROD60175"],["Sachin kumar","9650238868","SFXPROD61782"],["Dilkush kumar","9334723838","SFXPROD61742"],["Vikas ahirwar","8882540647","SFXPROD61010"],["Amaresh Tomar","6395640296","SFXPROD61776"],["Satyam Pandey","7011327776","SFXPROD17182"],["Vikash Singh","7518625725","SFXPROD16946"],["Satbir Saini","8506080571","SFXPROD56840"],["Ajay","9354903637","SFXPROD16636"],["Mukund","9718083492","SFXPROD12729"],["Dinesh","9311342451","SFXPROD63065"],["Kaushal Kumar Kha","8447989548","SFXPROD63669"],["Dhruv","9211046188","SFXPROD74790"],["Praveen Kumar Bharati","6263353036","SFXPROD76019"],["Amrendra kumar","7607184150","SFXPROD75998"],["Kunal kumar","9199103359","SFXPROD76584"],["Ronit","8595785028","SFXPROD76622"],["Raj kumar","7033425726","SFXPROD76596"],["Sahil sonkar","7355293454","SFXPROD76297"],["Lalit kumar","7753828419","SFXPROD76332"],["Anurag Verma","8957486731","SFXPROD52890"],["Ajay Kumar Ram","7484833118","SFXPROD76895"],["Avaneesh yadav","6390805006","SFXPROD77326"],["Juber","8368113105","SFXPROD77316"],["Mohit","9588100265","SFXPROD76059"],["Rohit","9129815185","SFXPROD77485"],["Sachin kumar","9580674388","SFXPROD77229"],["Vinay Kumar","9794334662","SFXPROD76681"],["Nikhil singh das","9315852551","SFXPROD16422"],["Sumit","8810342648","SFXPROD59023"],["Prince Kumar Jha","7294059948","SFXPROD78210"],["Rajeev","7251811950","SFXPROD78548"],["Sanjeev Kumar","8941892742","SFXPROD78546"],["Rajesh das","8986138488","SFXPROD78614"],["Kapil kumar","9721965941","SFXPROD57979"],["Abhishek singh","6387947149","SFXPROD59413"],["Raj singh","7081335051","SFXPROD75920"],["Vineet kumar","8476882160","SFXPROD78675"],["Aman kumar","8459521126","SFXPROD79488"],["Motolal","9219001783","SFXPROD26160"],["Ram Lakhan","9123159608","SFXPROD78803"],["Rohit Kumar","9536175277","SFXPROD42428"],["Gulshan","9821574927","SFXPROD24777"],["Om Kumar Yadav","9792310410","SFXPROD79282"],["Sohail","8130693682","SFXPROD78440"],["Ratnesh","9119894207","SFXPROD78153"],["Rohit ahirwar","6265253254","SFXPROD12722"],["Ankit kumar","9217979566","SFXPROD27908"],["Uma shanker singh","7290835586","SFXPROD12666"],["Ayush","9027550634","SFXPROD78166"],["Sahil","9911045168","SFXPROD17691"],["Vimal Kumar","9336533271","SFXPROD78364"],["Amarjeet Ray","7827787685","SFXPROD78334"],["Pankaj sahani","7678183037","SFXPROD15903"],["Mayank","9220438745","SFXPROD12817"],["Jogendra Raj","6307040451","SFXPROD12765"],["Ganesh kadayat","8744081995","SFXPROD25574"],["Vishu","7065582201","SFXPROD44612"],["Manish singh","9217653907","SFXPROD79500"],["Udaybhan sutrakar","9329436708","SFXPROD77096"],["Sahil","7404899172","SFXPROD78596"],["Ashik yadav","6265697197","SFXPROD77092"],["Dinesh","7080637841","SFXPROD12635"],["Arjun Singh","7417594800","SFXPROD79524"],["Brajesh Kumar","8077316683","SFXPROD79530"],["Amit kumar","9125149972","SFXPROD77813"],["Rama nand Gupta","8470981368","SFXPROD50690"],["Deepu kumar","8287289006","SFXPROD78312"],["Ram Narayan","7290828868","SFXPROD78257"],["Akhilesh Kumar","8866775044","SFXPROD78276"],["Israfil","8725886732","SFXPROD77607"],["Ajay Kumar","9027659159","SFXPROD78704"],["Anuj kumar","9310115233","SFXPROD12593"],["Akash kumar","9151456808","SFXPROD78685"],["Harish","8881483658","SFXPROD46501"],["Ghanshyam","9315689748","SFXPROD78938"],["Shivam Kumar","8207661969","SFXPROD78718"],["Sumit Ahirwar","9821441526","SFXPROD78726"],["Sandeep Pal","9650664453","SFXPROD78722"],["Parshuram","6394881501","SFXPROD50620"],["Shivam","9250042043","SFXPROD12758"],["Abhishek Kumar","8409128278","SFXPROD79823"],["Jay prakash","9936598391","SFXPROD50623"],["Harsh","7834987819","SFXPROD53402"],["Narad saw","9102634431","SFXPROD80214"],["Kamal Kishor Ram","8467920075","SFXPROD12587"],["Mahender","9871972656","SFXPROD80191"],["Md ajhar ali","7480828090","SFXPROD78300"],["Ranjeet Kumar Singh","7482989391","SFXPROD78695"],["Ajit","8700657967","SFXPROD78729"],["Ranjan","9315862201","SFXPROD79844"],["Dig Vijay Kumar","8218635265","SFXPROD77420"],["Laeek Siddiqui","7706816584","SFXPROD34488"],["Udit narayan mishra","9161783264","SFXPROD78977"],["Ghanpal","9540095327","SFXPROD12761"],["Munna kumar","6299812447","SFXPROD12686"],["Lalit Kumar","9773867578","SFXPROD28359"],["Amit Kumar","7668684948","SFXPROD80394"],["Raju Kumar","9939415356","SFXPROD80440"],["Ajit kumar","9330934912","SFXPROD80400"],["Sandeep","7880524450","SFXPROD78790"],["Ritik Kumar Yadav","7084151132","SFXPROD16826"],["Sarad","9205428722","SFXPROD80486"],["Satish pandey","7970889684","SFXPROD78278"],["Virender kumar","8587854794","SFXPROD18417"],["Karan","8750876514","SFXPROD22530"],["Arun Mehar Singh","9599519477","SFXPROD80153"],["Sawan","8572846897","SFXPROD80152"],["Vijen rajvanshi","9990728595","SFXPROD16078"],["Sanchit kumar","9696923780","SFXPROD78279"],["Ramashish paswan","9817031977","SFXPROD80581"],["Sagar","7011464476","SFXPROD80928"],["Salman haider","8791568943","SFXPROD49161"],["Rohit Jagariya","6394911663","SFXPROD79213"],["Manoj Kumar","9540384223","SFXPROD39821"],["Vikram","9718201854","SFXPROD22935"],["Prince","8796780052","SFXPROD80223"],["Rohit pal","8920314202","SFXPROD77476"],["Aakash","9717512414","SFXPROD81171"],["Manish","9319489720","SFXPROD81329"],["Vishal Kumar","7988615531","SFXPROD80983"],["Ankit Kumar","7392958054","SFXPROD81361"],["Naresh kumar chaudhary","9960679106","SFXPROD78810"],["Sanjay kamat","6383315107","SFXPROD78789"],["Saurav Kushwaha","9695948438","SFXPROD80435"],["Anish","9650618076","SFXPROD80924"],["Nagendra singh","8595177288","SFXPROD80474"],["Devendra Singh","8802871956","SFXPROD12569"],["Abid Ansari","9667824380","SFXPROD84915"],["Sorav","7428275572","SFXPROD25072"],["Arvind Kumar","8081452866","SFXPROD28401"],["Kundan Kumar Ray","7982641495","SFXPROD81360"],["Manjesh Saini","6353280765","SFXPROD84927"],["Raushan Kumar","8448741983","SFXPROD27947"],["Harsh Kashyap","9118480334","SFXPROD46481"],["Anshu","9667204639","SFXPROD59417"],["Sachin kumar","9625589329","SFXPROD88833"],["Pankaj Kumar","8006296277","SFXPROD16129"],["Ashish Kumar Yadav","9718683041","SFXPROD12812"],["Aman","9870519162","SFXPROD90731"],["Vivek","9756032817","SFXPROD90649"],["Chandan","9369947541","SFXPROD90750"],["Nagendra Kumar","9120549726","SFXPROD90716"],["Sandeep","8002247240","SFXPROD90757"],["Sonu Sonkar","7275976853","SFXPROD90012"],["Anil","8858226720","SFXPROD90644"],["Gorelal","9792423728","SFXPROD82603"],["Shailendra Singh","7303578712","SFXPROD42072"],["Rahul","9667609825","SFXPROD90818"],["Jeetendra Pandey","8757375652","SFXPROD90657"],["Rahul pal","9235531024","SFXPROD90551"],["Gautam Kumar","9369129265","SFXPROD63056"],["Shravan Yadav","9508249725","SFXPROD17681"],["Harsh","8130159792","SFXPROD90671"],["Rinku singh","8808067343","SFXPROD85970"],["Sani Kumar","7599823837","SFXPROD93335"],["Ashish Gahlot","9968987547","SFXPROD93370"],["Shivam","9654702019","SFXPROD93348"],["Yogesh","9540889788","SFXPROD93355"],["Pampal kumar","9625308502","SFXPROD49838"],["Rupees kumar","8882922197","SFXPROD26131"],["Keshav Chauhan","9811321218","SFXPROD93695"],["Ashok kumar","6207875353","SFXPROD94398"],["Chandan Pandit","7290985689","SFXPROD12711"],["Jatin","8813840578","SFXPROD89614"],["Amit kumar gond","7267887392","SFXPROD94431"],["Sandeep","8800510870","SFXPROD93815"],["Akash patel","9026439112","SFXPROD42425"],["Aman Yadav","8917004668","SFXPROD31525"],["Sonu","8527794526","SFXPROD94405"],["Gulam sarwar","9336818463","SFXPROD94515"],["Piyush singh mer","9548362814","SFXPROD49621"],["Manoj singh rawat","9557398808","SFXPROD12804"],["Dhaniram","8679758508","SFXPROD52221"],["Piyush Kumar","7209248441","SFXPROD93690"],["Mukesh Ahirwar","9109708765","SFXPROD42402"],["Nitesh Kumar","6203336240","SFXPROD61012"],["Om prakash pandey","9540873286","SFXPROD93594"],["Shivam","9350158620","SFXPROD93778"],["Vipin kumar","7309131682","SFXPROD93793"],["Shailendra Singh","8510947893","SFXPROD93576"],["Bharat","8368692131","SFXPROD93497"],["Suresh Kumar Varma","7408759681","SFXPROD93559"],["Sahil","7620078745","SFXPROD93567"],["Kamlesh","9971493649","SFXPROD93624"],["Shivam","8303575568","SFXPROD89448"],["Sagar","7618352527","SFXPROD49265"],["Suneel Ahirwar","9294583270","SFXPROD35577"],["Rohit sinha","8586854633","SFXPROD14739"],["Ansh Kumar Yadav","7307529628","SFXPROD13745"],["Neetesh kumar","7467003792","SFXPROD93837"],["Rinku Kumar","9084916028","SFXPROD16888"],["Rishikesh Mishra","8287464452","SFXPROD93635"],["Goutam","7983202423","SFXPROD80977"],["Monu","7827498613","SFXPROD15801"],["Nitin Raghav","9650405949","SFXPROD93781"],["Ankit","7455892872","SFXPROD98650"],["Avnice Kumar","9205035180","SFXPROD17008"],["Shivam Upadhyay","9220598132","SFXPROD12577"],["Amarkant Kumar","7667689521","SFXPROD12767"],["Jitendra kumar","7678557034","SFXPROD16408"],["Vinay Singh","8265813116","SFXPROD13749"],["Rohit kumar","9599477388","SFXPROD15852"],["Neelu","7985102882","SFXPROD25803"],["Govind kumar","8394023532","SFXPROD16829"],["Rajesh Prajapati","8929891440","SFXPROD12567"],["Sumit","8744964316","SFXPROD13282"],["Prabhu Dayal","9667023260","SFXPROD12802"],["Rishi Kumar","9369637545","SFXPROD16891"],["Arun","8588930214","SFXPROD16963"],["Monu","7065600232","SFXPROD17733"],["Akash yadav","7753825101","SFXPROD13744"],["Akash Kumar","8929402387","SFXPROD19984"],["Anuj","9990061625","SFXPROD15834"],["Akash","7206157094","SFXPROD33456"],["Ravi kumar","9236089397","SFXPROD48975"],["Sandeep Kumar","8576850094","SFXPROD58264"],["Aroon","7307107411","SFXPROD59519"],["Ravi saroj","9911202854","SFXPROD59736"],["Munna kumar","8677008192","SFXPROD53067"],["Vinod Kumar Yadav","8808244949","SFXPROD59335"],["Ajay Kumar Pal","7800501110","SFXPROD61157"],["Vikas kumar","9953268560","SFXPROD12695"],["Dheeraj Kumar","9219405476","SFXPROD24509"],["Niranjan kumar","8766379001","SFXPROD30678"],["Sahil","8826628326","SFXPROD78159"],["Nikki","7678276662","SFXPROD78162"],["Shiva","9580542954","SFXPROD78682"],["Arun","7037623413","SFXPROD17141"],["Raju","9918871466","SFXPROD23942"],["Mukul","9310583869","SFXPROD80237"],["Mirtunjay","7492972837","SFXPROD80736"],["Govind Kumar","8745836318","SFXPROD81165"],["Sagar","8448031798","SFXPROD81015"],["Ranjan Kumar Singh","8863904344","SFXPROD89475"],["Bhavishya","7011768929","SFXPROD90648"],["Kapil Kumar","8840919562","SFXPROD47214"],["G a u t a m K u m a r","8178807347","SFXPROD90676"],["Guddu Kumar ray","7858052559","SFXPROD93232"],["Ankush","9289586624","SFXPROD93666"],["Rajat shrivastav","9053204746","SFXPROD90265"],["Deepak yadav","9026752799","SFXPROD60563"],["Ajay Kumar","9528801726","SFXPROD12660"],["Suraj Kumar Singh","7303205193","SFXPROD12687"],["Narendra","8869025578","SFXPROD12772"],["Alok Kumar","9625559757","SFXPROD28314"],["Amar Yadav","6386900693","SFXPROD98637"],["Rajeev Ranjan Kumar","7739353035","SFXPROD15830"],["Badal Prakash","7004046779","SFXPROD13244"],["Dablu Paswan","7065221045","SFXPROD102572"],["Jai Prakash","8076751180","SFXPROD21752"],["Nitin Kumar","9369074882","SFXPROD13390"],["Prhlad","6393401023","SFXPROD48398"],["Rahul","9990051286","SFXPROD21746"],["Rohit","9718062174","SFXPROD44545"],["Sunny","9810840614","SFXPROD102765"],["Rahul","8527240673","SFXPROD52215"],["Satyaveer","9891199697","SFXPROD102570"],["Rajkumar","7558498799","SFXPROD16423"],["Md Sahwaj","7209341214","SFXPROD16082"],["Aktar Hossain","9220167852","SFXPROD15906"],["Manoj Kumar","9695004247","SFXPROD102722"],["Shivam kumar rai","9910164965","SFXPROD29580"],["Raja","9560232886","SFXPROD102724"],["Ved Prakash Sharma","7500629497","SFXPROD102731"],["Manikant singh","7766062801","SFXPROD79027"],["Rahul Nishad","8604405783","SFXPROD94374"],["Ravi Ranjan Kumar mishra","9318321557","SFXPROD58490"],["Deepak sharma","7291024932","SFXPROD33796"],["Guddu Kumar","9253353894","SFXPROD102758"],["ompraksh Anuragi","8827993423","SFXPROD102748"],["Ajaj khan","9170827339","SFXPROD94366"],["Manoj Singh","8318123293","SFXPROD12727"],["Rakesh","7379343109","SFXPROD29524"],["Shivam","9289377497","SFXPROD102723"],["Abhi Raj Kumar Singh","7781841753","SFXPROD35616"],["Jagannath","8368445002","SFXPROD98649"],["Anshum Kumar","8384016109","SFXPROD28829"],["Lvalesh kumar","7042090883","SFXPROD102756"],["Brajbhan singh Rajawat","7999041654","SFXPROD98296"],["Mohit kumar","9910546851","SFXPROD102583"],["Satish","9555345724","SFXPROD102581"],["Sumit kumar jha","9886972609","SFXPROD12803"],["Arun","7081169336","SFXPROD102590"],["Raman Kumar","9717087841","SFXPROD22294"],["Rohit pal","9211206738","SFXPROD102833"],["Pramod sahu","8779795402","SFXPROD94460"],["Bhola kumar","8630458980","SFXPROD94435"],["Himanshu","9560221350","SFXPROD102830"],["Naresh Kumar","8130558773","SFXPROD79284"],["Pawan Kumar","8920306324","SFXPROD90548"],["Sujeet","8800840152","SFXPROD17704"],["Lalu ray","9667814235","SFXPROD76695"],["Pramod Kumar","8882134164","SFXPROD12554"],["Shobhit Kumar","8887905060","SFXPROD12623"],["Aakash","8810432273","SFXPROD12806"],["Gautam","8800290704","SFXPROD12820"],["Akshar","9990640359","SFXPROD13965"],["Mohit","9696691582","SFXPROD14741"],["Ravi","9310286757","SFXPROD15808"],["Siraj Ansari","8920185684","SFXPROD17739"],["Rajnesh Kumar","8882505580","SFXPROD23659"],["Md Majhar","9911781783","SFXPROD25010"],["Akshay","9369415043","SFXPROD27572"],["Rohit","8510079716","SFXPROD27832"],["Mayank","7838871079","SFXPROD33531"],["Arun Kumar","9667349341","SFXPROD34502"],["Monu","8448975474","SFXPROD50670"],["Suraj","6396431682","SFXPROD50877"],["Md Sikandar","9135388718","SFXPROD60202"],["Amit","8882805391","SFXPROD76885"],["Shiva Pandey","8368161492","SFXPROD80774"],["Om Pandey","9340843547","SFXPROD80777"],["Subhadeep Bardhan","7699112808","SFXPROD81178"],["Nitin Pal","9368178882","SFXPROD81426"],["Sumit","8595484431","SFXPROD82807"],["Lovepreet Sharma","8901023586","SFXPROD91869"],["Puneet","9625612161","SFXPROD91890"],["Mithun Patel","6261364074","SFXPROD92944"],["Shyam Babu","7827863156","SFXPROD93703"],["Akash Kumar","8851206637","SFXPROD93757"],["Aryan","8826683625","SFXPROD96137"],["Mithun Kumar","8837832380","SFXPROD102256"],["Abhishek Kumar","9336707140","SFXPROD102487"],["Pawan","8882431926","SFXPROD102564"],["Anshul Kumar","9354268510","SFXPROD102576"],["Sahil Kumar","8279619196","SFXPROD102585"],["Bijender Kumar","9718045594","SFXPROD102591"],["Pankaj","8865837578","SFXPROD102597"],["Rahul Kumar Sharma","8448775286","SFXPROD102626"],["Sourav","7827830373","SFXPROD102719"],["Rahul","7827585250","SFXPROD102757"],["Shahrukh Khan","8178603850","SFXPROD102856"],["Ujjawal","8447027995","SFXPROD102942"],["Pandey Mukesh Bachchalal","9574093900","SFXPROD12771"],["Sarvesh Kumar Singh","9560778459","SFXPROD12789"],["Umesh Kumar","9742121154","SFXPROD17582"],["Sachin","9319170474","SFXPROD20562"],["Chandan","8368816446","SFXPROD22932"],["Abhishek Chaurasiya","8853496891","SFXPROD32025"],["Bhupendra","8810807861","SFXPROD93562"],["Sagar Rawat","7065361029","SFXPROD93858"],["Sohan Yadav","9319927140","SFXPROD102725"],["Pawan","9910816026","SFXPROD102985"],["Vishal Kumar","7004681188","SFXPROD103078"],["Nikhil Kumar","9560944025","SFXPROD103122"],["Chetan","7404956284","SFXPROD103123"],["Vijay Kumar","7439152156","SFXPROD103265"],["Mohit Kanojia","8377830818","SFXPROD103267"],["Sanjay","8384085987","SFXPROD103272"],["Himanshu","8700033969","SFXPROD103276"],["Raj Kumar","8750294557","SFXPROD103378"],["Ravi Pal","9217626606","SFXPROD13401"],["Deepak","7303754504","SFXPROD103471"],["Lal Babu","9872343982","SFXPROD84942"],["Ravi Kumar","9219323471","SFXPROD103100"],["Yash Kumar","9625817182","SFXPROD103411"],["Sachin","8847501390","SFXPROD103111"],["Shailesh","9235549889","SFXPROD103101"],["Krishna Shreewastab","7779828558","SFXPROD103282"],["Sushil Kumar","9354239288","SFXPROD103404"],["Himanshu Soni","7755826465","SFXPROD22488"],["Anmol Soreng","9625729745","SFXPROD103431"],["Polush Topno","9667323880","SFXPROD103423"],["Sumit","9717380296","SFXPROD12571"],["Nitish Kumar","6205827566","SFXPROD17684"],["Dinesh Sharma","8405043161","SFXPROD103263"],["Kumar Singh Rawat","8802997866","SFXPROD17097"],["Sunil Kumar Patel","9794690871","SFXPROD58006"],["Abhishek Kumar Maurya","6306546844","SFXPROD102859"],["Amit","8800118326","SFXPROD15842"],["Mohit","9911074972","SFXPROD84895"],["Ashish Mishra","8009300543","SFXPROD103788"],["Chotu Kumar","9599403408","SFXPROD13963"],["Bhuvan Singh Satpola","8860312485","SFXPROD52993"],["Neeraj Gupta","6389945247","SFXPROD103656"],["Krishna Yadav","8448242705","SFXPROD103662"],["Shamu","9115572765","SFXPROD103667"],["Maneesh Singh","9695040140","SFXPROD33455"],["Shivnaresh Singh","6388140257","SFXPROD15800"],["Anil Kumar","7428770632","SFXPROD103785"],["Akhilesh Kumar","9999653023","SFXPROD103794"],["Abhay Mishra","6232142710","SFXPROD103749"],["Shah Alam","7208446753","SFXPROD24252"],["Surendra Pratap Singh","9871481077","SFXPROD19225"],["Ashutosh","9140278478","SFXPROD77311"],["Chandan","9354069357","SFXPROD103262"],["Vikash Kumar Sharma","9631012572","SFXPROD103988"],["Om Prakash","9910411150","SFXPROD104075"],["Shiva","9891082245","SFXPROD104063"],["Ansh Sharma","9310877083","SFXPROD104098"],["Kapil","8708853713","SFXPROD104096"],["Subeet","7428344293","SFXPROD39851"],["Dinesh","8373989718","SFXPROD12795"],["Kunal Kumar","8527106598","SFXPROD104132"],["Sindhu Kumar","9525612370","SFXPROD104074"],["Balchandra","8604995492","SFXPROD102586"],["Rehan Alam","6202808330","SFXPROD104073"],["Rajendra Bairwa","8529579970","SFXPROD87790"],["Sandeep","7042988219","SFXPROD87553"],["Sujal","9569765975","SFXPROD103954"],["Pradeep Kumar","9518238088","SFXPROD104070"],["Govind Kumar","9065359870","SFXPROD91655"],["Yashbir","8595718032","SFXPROD103690"],["Saroj Kumar Jha","7361944606","SFXPROD104341"],["Ashish","9671771195","SFXPROD20636"],["Hunny","9711588409","SFXPROD79793"],["Deepak","8882055803","SFXPROD79809"],["Avinash Yadav","8874529992","SFXPROD13248"],["Neeraj Kumar","7255096740","SFXPROD104546"],["Satlesh Kumar","9956197292","SFXPROD12776"],["Kanhiya","9560185236","SFXPROD81002"],["Md Meraj","8700321249","SFXPROD104552"],["Sonu Kumar","8076464186","SFXPROD47266"],["Kuldeep","8528550395","SFXPROD102857"],["Umesh Kumar","9958765227","SFXPROD104239"],["Rahul","9599296090","SFXPROD103972"],["Pawan Kumar","8860620685","SFXPROD103969"],["Aaftab Hashmi","7065783115","SFXPROD104888"],["Aakash Kumar","8395805737","SFXPROD103286"],["Nazar Hasan","9627182309","SFXPROD104258"],["Subham Kumar Jha","9122354953","SFXPROD105195"],["Purshottam Bounthiyal","9315582527","SFXPROD27674"],["Sujal","9205659853","SFXPROD105220"],["Shekh Rahim","9015265850","SFXPROD105469"],["Akash","8285365720","SFXPROD105455"],["Jatin","9599525361","SFXPROD105454"],["Nitish Kumar","9711170756","SFXPROD105789"],["Himanshu Sharma","7275056747","SFXPROD105786"],["Shivam Kumar","8923149728","SFXPROD47484"],["Ankul Kumar","9450812452","SFXPROD105784"],["Akash","8587927747","SFXPROD105817"],["Santosh Kumar Gupta","9355639217","SFXPROD87508"],["Deepak Kumar","8192966716","SFXPROD102531"],["Suraj Kumar","8006485133","SFXPROD105806"],["Rajendra Prasad","8299425954","SFXPROD104770"],["Harsh","8800181772","SFXPROD105807"],["Khushal Meena","9718839042","SFXPROD105466"],["Mohan Sunil Jha","9137600724","SFXPROD102848"],["Nasim Ansari","9990619703","SFXPROD106050"],["Dinesh","8571012469","SFXPROD106385"],["Shobhit","6387532738","SFXPROD12656"],["Ajay","9058156319","SFXPROD93342"],["Privnsh","9389850941","SFXPROD106542"],["Mohit Kumar","7275266187","SFXPROD106600"],["Dharmveer","7017877663","SFXPROD106540"],["Ramkumar","8957122536","SFXPROD93650"],["Vivek Kumar Ram","9811654547","SFXPROD12645"],["Deepak Kumar","6398053986","SFXPROD15917"],["Neeraj Kumar","8851359923","SFXPROD106547"],["Dilishvar Raj","8595614129","SFXPROD28480"],["Ajay","7027183927","SFXPROD28521"],["Goldi Raja","9871893855","SFXPROD106838"],["Salman","9217632161","SFXPROD106799"],["Vishal Kumar Gaur","8368576320","SFXPROD106835"],["Sonu","7505256856","SFXPROD106818"],["Pradeep Kumar","6397591965","SFXPROD50654"],["Gulshan Kushwaha","8382973157","SFXPROD106784"],["Anshuman","7452084640","SFXPROD106834"],["Akash","9625308910","SFXPROD80185"],["Sunny","8882296621","SFXPROD106956"],["Dinesh Banshiwal","9887662872","SFXPROD106959"],["Abu Talim","9667413872","SFXPROD13723"],["Praveen Kumar","8010841078","SFXPROD106964"],["Vipin Vishwakrma","7723860478","SFXPROD106969"],["Monu","8700798062","SFXPROD12743"],["Shekhar Malik","8851663667","SFXPROD27920"],["Aman Kumar","9354941758","SFXPROD106985"],["Kuldeep","8052074376","SFXPROD106813"],["Deepak","8053056389","SFXPROD14202"],["Shivam Kumar","9196420457","SFXPROD81174"],["Chirag","7015053653","SFXPROD107118"],["Randheer Kumar Thakur","9205612840","SFXPROD107021"],["Amarjeet Singh","7895829754","SFXPROD107107"],["Gaurav","9650849075","SFXPROD107115"],["Praveen Singh","7055227608","SFXPROD107105"],["Miekal","7065214261","SFXPROD107100"],["Rupendra Singh","9891410598","SFXPROD107101"],["Ankit Kumar","8923874389","SFXPROD107096"],["Aman Kumar","6386948114","SFXPROD107108"],["Anuj Kumar","7505056207","SFXPROD107109"],["Farman Ansari","9870161942","SFXPROD107110"],["Priyanshu","8383902347","SFXPROD107113"],["Ranjan Kumar Verma","8882170360","SFXPROD106965"],["Aayush","6397269693","SFXPROD29274"],["Bhoop Singh","7607397799","SFXPROD107172"],["Kuldeep Singh","8979260169","SFXPROD107009"],["Naresh","9818656433","SFXPROD107173"],["Subodh Bhagat","9153199282","SFXPROD31792"],["Amit Kumar Jha","7496857980","SFXPROD61418"],["Rajeev Kumar","8810224551","SFXPROD42064"],["Kamal Tiwari","6393069039","SFXPROD107216"],["Shresth","6386457833","SFXPROD107217"],["Sonu Kumar","7060320815","SFXPROD107353"],["Raju Kumar Ram","9319214095","SFXPROD46711"],["Kundan","9651011294","SFXPROD107340"],["Vivek Singh","7011241873","SFXPROD107349"],["Aman","9310795920","SFXPROD107348"],["Mukesh Kumar","7571079877","SFXPROD107332"],["Amrit","9625137022","SFXPROD107359"],["Jeetu","9318427166","SFXPROD107355"],["Rajan Gaur","8810376872","SFXPROD107357"],["Nagesh Kumar","9389482557","SFXPROD80548"],["Niraj Kumar Gond","7880594033","SFXPROD59874"],["Sandeep Gupta","8510801720","SFXPROD96503"],["Sudhanshu Rishi","8851553551","SFXPROD107233"],["Arjun","9560687720","SFXPROD78901"],["Deepak Kumar","9335347274","SFXPROD107432"],["Chand Kumar","7061005067","SFXPROD80179"],["Yesh","7522822099","SFXPROD107457"],["Vishal Roy","9821094384","SFXPROD107468"],["Nitin Sharma","8685851803","SFXPROD107185"],["Prince Yadav","7838078510","SFXPROD107474"],["Dablu","9717385638","SFXPROD106960"],["Sahil","8826275743","SFXPROD22277"],["Ramesh","8750878169","SFXPROD107477"],["Jitender Kumar","9716474101","SFXPROD107478"],["Prem Babu","6397020275","SFXPROD29073"],["Nikhil","7457044207","SFXPROD107609"],["Abhishek Kumar","9112592171","SFXPROD107624"],["Akash Shrma","7983399853","SFXPROD107473"],["Suraj Kumar","7042071345","SFXPROD107211"],["Sandeep Kumar Sah","7011283606","SFXPROD107210"],["Pankaj Kumar","8810830841","SFXPROD107472"],["Saurabh","7678419097","SFXPROD107495"],["Vivek Kumar","9793806348","SFXPROD107209"],["Rahul","8528348553","SFXPROD107218"],["Vijay Kumar","7054309296","SFXPROD107584"],["Gaurav","7985698226","SFXPROD107213"],["Shubham Kumar Jha","9650761373","SFXPROD107583"],["Boby","7302617893","SFXPROD107601"],["Rambabu","7455874075","SFXPROD107603"],["Rahul","9310050685","SFXPROD107606"],["Manish Kumar","9911796123","SFXPROD107458"],["Ashish Kumar Yadav","9140721935","SFXPROD17183"],["Rahul Bharti","6306113453","SFXPROD107595"],["Anmol Gupta","7303430566","SFXPROD107497"],["Rudra Pratap","9599181232","SFXPROD107318"],["Rakesh","8076241825","SFXPROD107596"],["Ankush","7428755979","SFXPROD107594"],["Vikram Sharma","9911461903","SFXPROD107620"],["Shiv","9354458967","SFXPROD107482"],["Mukul","9910653541","SFXPROD107476"],["Dinesh Kumar","9953922448","SFXPROD50426"],["Sushil Sahani","9576911973","SFXPROD94440"],["Anshul","7861053886","SFXPROD58255"],["Santosh Kumar","7534017123","SFXPROD107671"],["Shivam","8766392930","SFXPROD107678"],["Nihal Singh","9990755116","SFXPROD107676"],["Kamal","8595291676","SFXPROD107704"],["Deepak","8527671401","SFXPROD14648"],["Chandra Prakash","9582442120","SFXPROD107535"],["Aman Kumar","9716335996","SFXPROD107538"],["Nadeem","8368804068","SFXPROD107696"],["Sonu Kumar","9311293951","SFXPROD107697"],["Ayush","8700907626","SFXPROD102647"],["Abhishek Kumar","9341931068","SFXPROD107720"],["Akash Kumar","9536466332","SFXPROD107717"],["Rishabh Singh","9569675969","SFXPROD107711"],["Rishabh Kumar Singh","9219895428","SFXPROD107701"],["Abhishek Raj","8433711514","SFXPROD107719"],["Pawan Kumar","8882026636","SFXPROD107699"],["Pintu Bind","9519303648","SFXPROD107705"],["Shashikant","7982388593","SFXPROD107722"],["Eklavya","9315786573","SFXPROD107805"],["Ram Nihal","6391293053","SFXPROD107808"],["Manveer","7836906900","SFXPROD107804"],["Praveen Kumar","9718263017","SFXPROD107820"],["Neeraj","9289112908","SFXPROD107802"],["Lalit","9220696429","SFXPROD79326"],["Bimlesh Kumar Ray","9204611357","SFXPROD107784"],["Tun Tun Yadav","9910844723","SFXPROD107788"],["Basant Lal","6395948889","SFXPROD107698"],["Satender","9956357764","SFXPROD105489"],["Bhupendra","8860272029","SFXPROD107491"],["Sahil Kumar","8092167644","SFXPROD107669"],["Sachin Kumar Yadav","8506886357","SFXPROD46425"],["Nikhil","8287294335","SFXPROD42520"],["Avinash Thakur","9910197257","SFXPROD42521"],["Sandeep","8287503180","SFXPROD44637"],["Gopal Kumar","7979787760","SFXPROD107738"],["Rajan Kumar","8102892312","SFXPROD107739"],["Sandeep Solanki","8586860143","SFXPROD107783"],["Sourav Kumar Saini","7827784675","SFXPROD107791"],["Pawan Paswan","8375934995","SFXPROD107909"],["Ranjit Kumar","6397455977","SFXPROD107927"],["Piyush","8750486013","SFXPROD107930"],["Vivek Kumar","9511125302","SFXPROD108023"],["Karan Lal","9793066191","SFXPROD108026"],["Ayush Rathaur","9389250071","SFXPROD108030"],["Nitesh Kumar","9217854044","SFXPROD108032"],["Adnan","9812670864","SFXPROD108039"],["Mohit Kumar","9990433484","SFXPROD108037"],["Mohit","7217887184","SFXPROD108040"],["Chandan","9717357214","SFXPROD107892"],["Vinod Kumar","9935947197","SFXPROD108114"],["Arjun Kumar","9639226697","SFXPROD107905"],["Nitish Negi","8826633982","SFXPROD108121"],["Satveer Ahirwar","6351093447","SFXPROD107907"],["Dheeraj Kumar","8587003456","SFXPROD108126"],["Mansingh","8127170285","SFXPROD14925"],["Kartik","9289385478","SFXPROD108124"],["Mahesh Kumar","9990411015","SFXPROD108123"],["Dinesh Kumar Ahirwar","9111992035","SFXPROD107901"],["Sunny Manjhi","9311343723","SFXPROD80997"],["Abhinash","9528716166","SFXPROD87530"],["Vishal Khanna","8307169750","SFXPROD108174"],["Chandan Kumar","7827715739","SFXPROD60844"],["Mohd Saif Ali","9599528346","SFXPROD108162"],["Kesar Singh","9968407508","SFXPROD108119"],["Suryansh Dwivedi","8979756081","SFXPROD108193"],["Soyeb","8221975870","SFXPROD107404"],["Monu Kumar","9341096243","SFXPROD102254"],["Candhan Sarma","7379549552","SFXPROD107716"],["Manoj","9821547958","SFXPROD45596"],["Arjun","9559132166","SFXPROD108267"],["Ravinder Kumar","9335156509","SFXPROD108266"],["Md.shamil","7982360644","SFXPROD108256"],["Prince Kumar Singh","9910880455","SFXPROD108274"],["Amit","7388934375","SFXPROD39937"],["Durlav Nag","8653238207","SFXPROD108245"],["Manish Kumar","8059757983","SFXPROD108247"],["Manmohan Kumar","9334112015","SFXPROD108255"],["Sonu Kumar yadav","7793988735","SFXPROD108251"],["Anil Yadav","8923017248","SFXPROD60521"],["Lokesh Kumar","7834967102","SFXPROD108299"],["Shshank","9667259917","SFXPROD108382"],["Vishal","8534916267","SFXPROD108404"],["Kapil","7011343139","SFXPROD108386"],["Anuj","7388833642","SFXPROD108327"],["Neeraj Tripathi","9643779087","SFXPROD108385"],["Manish Kumar","8826458827","SFXPROD108403"],["Avanish Kumar","9102441853","SFXPROD108405"],["Ranjeet Singh","8448260352","SFXPROD108259"],["Anant Kumar","9140857938","SFXPROD87305"],["Kamlesh Singh","9278122293","SFXPROD107619"],["Yashwant","9729792469","SFXPROD60985"],["Harsh Raj","9508895478","SFXPROD108417"],["Akash Kumar","7303919801","SFXPROD108414"],["Harsh Vardhan Singh","7307223187","SFXPROD107750"],["Vishal Mishra","8009729283","SFXPROD108029"],["Raonak Kumar","9794096295","SFXPROD108199"],["Suraj Kumar","7355542141","SFXPROD108426"],["Aaditya Verma","9873596165","SFXPROD108427"]]</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script>
+(function(){
+'use strict';
+var $=function(s){return document.querySelector(s);};
+var GC=[]; try{ GC=JSON.parse($('#gcdata').textContent); }catch(e){}
+var gcMap=new Map(); GC.forEach(function(g){ gcMap.set(g[1],{name:g[0],phone:g[1],id:g[2]||''}); });
+var NAME={P:'Primary',S:'Secondary'};
+function fresh(){ return {file:'',entries:null,hasLayout:false,sort:'most',block:'All',q:'',limit:40,err:'',sel:null,cv:null}; }
+var state={tab:'P',P:fresh(),S:fresh(),pick:''};
+
+/* ---------- small helpers ---------- */
+function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g,function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+function fmt(n){ return Math.round(n).toLocaleString('en-IN'); }
+function f1(n){ return (Math.round(n*10)/10).toLocaleString('en-IN',{minimumFractionDigits:1,maximumFractionDigits:1}); }
+function hr(h){ var x=h%12||12; return x+' '+(h<12?'AM':'PM'); }
+function hrange(h){ return hr(h)+' to '+hr((h+1)%24); }
+function hh2(h){ return (h<10?'0':'')+h; }
+function hourKey(h){ return hh2(h)+'-'+hh2((h+1)%24); }
+function idShort(id){ return String(id||'').replace(/^[A-Za-z]+/,''); }
+function idKey(s){ return String(s==null?'':s).toLowerCase().replace(/[^a-z0-9]/g,''); }
+function blockOf(l){ var t=String(l||'').toUpperCase().split(/[^A-Z0-9]+/); return t.indexOf('AIR')>=0?'R':(t.indexOf('A')>=0?'A':(t.indexOf('D')>=0?'D':'O')); }
+function bname(b){ return b==='O'?'Other':(b==='R'?'AIR':b+' block'); }
+function blabel(b){ return b==='O'?'Other':(b==='R'?'AIR':b); }
+function bpill(b){ return '<span class="bp '+b+'">'+bname(b)+'</span>'; }
+function toast(t){ var e=$('#toast'); e.textContent=t; e.hidden=false; clearTimeout(toast.t); toast.t=setTimeout(function(){ e.hidden=true; },4500); }
+function normPhone(v){ if(v==null||v==='') return ''; var s=typeof v==='number'?String(Math.round(v)):String(v); s=s.replace(/\D/g,''); return s.length>=10?s.slice(-10):''; }
+function toNum(v){ if(typeof v==='number') return v; if(v==null) return NaN; return parseFloat(String(v).replace(/,/g,'')); }
+function parseHour(v){
+  if(v instanceof Date) return isNaN(v)?null:v.getHours();
+  if(typeof v==='number'){ if(Number.isInteger(v)&&v>=0&&v<=24) return v%24; if(v>0&&v<1) return Math.floor(v*24+1e-9); return null; }
+  if(typeof v==='string'){
+    var s=v.trim(), m;
+    if(/^\d{1,2}$/.test(s)){ var n=parseInt(s,10); return n<=24?n%24:null; }
+    m=s.match(/(\d{1,2}):(\d{2})/);
+    if(m){ var h=parseInt(m[1],10); if(/pm/i.test(s)&&h<12) h+=12; if(/am/i.test(s)&&h===12) h=0; return h<24?h:null; }
+  }
+  return null;
+}
+
+/* ---------- read a scan file ---------- */
+function findCol(hdr,re,skip){ for(var i=0;i<hdr.length;i++){ if(skip.indexOf(i)<0&&re.test(hdr[i])) return i; } return -1; }
+function share(rows,col,test){ var n=0,t=0; for(var i=0;i<rows.length&&t<60;i++){ var v=rows[i][col]; if(v===''||v==null) continue; t++; if(test(v)) n++; } return t?n/t:0; }
+function parseScan(aoa){
+  var hi=-1;
+  for(var i=0;i<Math.min(aoa.length,12);i++){ var r=aoa[i]||[]; var strs=r.filter(function(c){return typeof c==='string'&&c.trim();}).length; if(strs>=2){ hi=i; break; } }
+  if(hi<0) return {err:'I could not read this file. Please upload the scan rate export (Excel or CSV).'};
+  var hdr=aoa[hi].map(function(c){ return String(c==null?'':c).trim(); });
+  var rows=aoa.slice(hi+1).filter(function(r){ return r&&r.some(function(c){ return c!==''&&c!=null; }); });
+  var used=[], pc=findCol(hdr,/action[_ ]?user|phone|mobile|contact|cell/i,used);
+  if(pc<0){ for(var c=0;c<hdr.length;c++){ if(share(rows,c,function(v){return normPhone(v)!=='';})>=.5){ pc=c; break; } } }
+  var lc=findCol(hdr,/layout/i,[pc]);
+  var hc=findCol(hdr,/hour|time|slot/i,[pc,lc]);
+  if(hc<0){ for(var c2=0;c2<hdr.length;c2++){ if(c2!==pc&&c2!==lc&&share(rows,c2,function(v){return parseHour(v)!==null;})>=.9){ hc=c2; break; } } }
+  var cc=findCol(hdr,/scan[_ ]?count|count|qty|quantity|scans?\b|shipments?|packages?|volume/i,[pc,lc,hc]);
+  if(cc<0){ for(var c3=0;c3<hdr.length;c3++){ if([pc,lc,hc].indexOf(c3)<0&&hdr[c3]&&share(rows,c3,function(v){return !isNaN(toNum(v));})>=.9){ cc=c3; break; } } }
+  var missing=[]; if(pc<0) missing.push('phone (like action_user)'); if(hc<0) missing.push('hour'); if(cc<0) missing.push('scan count');
+  if(missing.length){
+    var gcLike=findCol(hdr,/name/i,[])>=0&&pc>=0;
+    return {err:gcLike?'This looks like a GC list, not scan data. Please upload the scan rate export.':'I could not find the '+missing.join(', ')+' column. Please upload the scan rate export.'};
+  }
+  var agg=new Map(), hasLayout=false;
+  rows.forEach(function(r){
+    var n=toNum(r[cc]), ph=normPhone(r[pc]), h=parseHour(r[hc]);
+    var acct=String(r[pc]==null?'':r[pc]).trim();
+    if(!(n>0)||h===null||(!ph&&!acct)) return;
+    var key=ph||('acct:'+acct);
+    var ly=lc>=0&&r[lc]!=null?String(r[lc]).trim():''; if(/fmrts/i.test(ly)) return; if(ly) hasLayout=true;
+    var k=key+'|'+h+'|'+ly, e=agg.get(k);
+    if(e) e.n+=n; else agg.set(k,{key:key,phone:ph,acct:ph?'':acct,other:!ph,hour:h,layout:ly,block:ly?blockOf(ly):'O',n:n});
+  });
+  var entries=Array.from(agg.values());
+  if(!entries.length) return {err:'No scans were found in this file.'};
+  return {entries:entries,hasLayout:hasLayout};
+}
+async function loadFile(tab,file){
+  var t=state[tab];
+  try{
+    var buf=await file.arrayBuffer();
+    var wb=XLSX.read(buf,{type:'array',cellDates:true});
+    var aoa=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,raw:true,defval:''});
+    var r=parseScan(aoa);
+    if(r.err){ t.err=r.err; }
+    else { var keep=fresh(); keep.file=file.name; keep.entries=r.entries; keep.hasLayout=r.hasLayout; state[tab]=keep; t=keep; }
+  }catch(e){ t.err='I could not open this file. Please upload an Excel or CSV file.'; }
+  renderPanel(tab); setTab(tab); renderCheck();
+}
+
+/* ---------- numbers ---------- */
+function compute(t,blk){
+  var map=new Map(), lay=new Map(), total=0, gh=0;
+  t.entries.forEach(function(e){
+    if(blk!=='All'&&e.block!==blk) return;
+    var g=map.get(e.key);
+    if(!g){ g={key:e.key,phone:e.phone,acct:e.acct,other:e.other,hours:new Map(),blocks:{A:0,D:0,R:0,O:0},total:0}; map.set(e.key,g); }
+    g.total+=e.n; g.blocks[e.block]+=e.n;
+    var hm=g.hours.get(e.hour); if(!hm){ hm=new Map(); g.hours.set(e.hour,hm); }
+    hm.set(e.layout,(hm.get(e.layout)||0)+e.n);
+    var L=lay.get(e.layout); if(!L){ L={layout:e.layout||'(no layout)',block:e.block,n:0,gcs:new Set()}; lay.set(e.layout,L); }
+    L.n+=e.n; L.gcs.add(e.key);
+  });
+  var gcs=Array.from(map.values());
+  gcs.forEach(function(g){ var m=g.phone?gcMap.get(g.phone):null; g.name=m?m.name:(g.other?g.acct:''); g.id=m?m.id:''; g.known=!!m; g.active=g.hours.size; g.avg=g.total/g.active; total+=g.total; gh+=g.active; });
+  return {gcs:gcs,map:map,layouts:Array.from(lay.values()).sort(function(a,b){return b.n-a.n;}),total:total,rate:gh?total/gh:0};
+}
+function blockStats(t){
+  var s={A:{n:0,g:new Set()},D:{n:0,g:new Set()},R:{n:0,g:new Set()},O:{n:0,g:new Set()}}, all=new Set(), tot=0;
+  t.entries.forEach(function(e){ s[e.block].n+=e.n; if(!e.other){ s[e.block].g.add(e.key); all.add(e.key); } tot+=e.n; });
+  return {s:s,gcs:all.size,total:tot};
+}
+function matches(g,q){
+  q=q.trim().toLowerCase(); if(!q) return true;
+  var digits=q.replace(/\D/g,''), qa=q.replace(/[^a-z0-9]/g,'');
+  return (g.name&&g.name.toLowerCase().indexOf(q)>=0)||(digits.length>=3&&g.phone.indexOf(digits)>=0)||(qa.length>=3&&g.id&&g.id.toLowerCase().replace(/[^a-z0-9]/g,'').indexOf(qa)>=0);
+}
+
+/* ---------- screens ---------- */
+function gcBody(g,withPills){
+  var blocks=['A','D','R','O'].filter(function(b){return g.blocks[b]>0;}).sort(function(a,b){return g.blocks[b]-g.blocks[a];});
+  var h=withPills&&blocks.length?'<div class="pills" style="justify-content:flex-start;margin-bottom:8px">'+blocks.map(bpill).join('')+'</div>':'';
+  if(!g.total) return h+'<p class="none">No scans in this file.</p>';
+  var hours=Array.from(g.hours.keys()).sort(function(a,b){return a-b;}), mx=0;
+  hours.forEach(function(x){ var s=0; g.hours.get(x).forEach(function(v){s+=v;}); if(s>mx) mx=s; });
+  h+='<div class="nums"><span><b>'+fmt(g.total)+'</b> scans</span><span><b>'+g.active+'</b> active hour'+(g.active>1?'s':'')+'</span><span><b>'+f1(g.avg)+'</b> per hour</span></div><ul class="hrs">';
+  hours.forEach(function(x){
+    var hm=g.hours.get(x), s=0; hm.forEach(function(v){s+=v;});
+    var lays=Array.from(hm.entries()).filter(function(e){return e[0];}).sort(function(a,b){return b[1]-a[1];});
+    h+='<li><div class="row"><span>'+hrange(x)+'</span><span class="hb"><i style="width:'+Math.max(3,s/mx*100).toFixed(1)+'%"></i></span><span class="hv">'+fmt(s)+'</span></div>';
+    if(lays.length) h+='<div class="lays">'+lays.map(function(e){ var b=blockOf(e[0]); return '<span>'+esc(e[0])+' <b class="'+b+'">'+blabel(b)+'</b>'+(lays.length>1?' ('+fmt(e[1])+')':'')+'</span>'; }).join('')+'</div>';
+    h+='</li>';
+  });
+  return h+'</ul>';
+}
+function gcCard(g){
+  var blocks=['A','D','R','O'].filter(function(b){return g.blocks[b]>0;}).sort(function(a,b){return g.blocks[b]-g.blocks[a];});
+  var title=g.known?esc(g.name):(g.other?esc(g.acct):'<span class="nots">Not in GC list</span>');
+  var sub=g.other?'Machine or other account (not a GC)':esc(g.phone)+(g.id?' · '+esc(g.id):'');
+  return '<article class="gc"><div class="gh"><div><h3>'+title+'</h3><p class="sub">'+sub+'</p></div><div class="pills">'+blocks.map(bpill).join('')+'</div></div>'+gcBody(g,false)+'</article>';
+}
+/* ---------- check a GC by last 5 digits ---------- */
+function renderCheck(){
+  var out=$('#checkOut'), q=idKey($('#vid').value);
+  if(!q){ out.innerHTML='<p class="note">You will see that GC’s scans for both primary and secondary.</p>'; return; }
+  if(q.length<5){ out.innerHTML='<p class="note">Enter all 5 digits.</p>'; return; }
+  var hits=[]; gcMap.forEach(function(m){ if(m.id&&idKey(m.id).slice(-5)===q) hits.push(m); });
+  if(!hits.length){ out.innerHTML='<p class="err">No GC found with a Valinor ID ending in '+esc(q)+'.</p>'; return; }
+  var m=hits[0];
+  if(hits.length>1){
+    m=hits.filter(function(x){return x.phone===state.pick;})[0];
+    if(!m){ out.innerHTML='<p class="note">'+hits.length+' GCs end with these digits. Tap one:</p><div class="pick">'+hits.map(function(x){return '<button class="btn" type="button" data-pick="'+esc(x.phone)+'">'+esc(x.name)+' · '+esc(x.id)+'</button>';}).join('')+'</div>'; return; }
+  }
+  var h='<div class="who"><h3>'+esc(m.name)+'</h3><p class="sub">'+esc(m.phone)+' · '+esc(m.id)+'</p></div>';
+  ['P','S'].forEach(function(k){
+    var t=state[k], body;
+    if(!t.entries) body='<p class="none">The '+NAME[k].toLowerCase()+' file is not uploaded yet. Upload it in the '+NAME[k]+' tab below.</p>';
+    else { var g=compute(t,'All').map.get(m.phone); body=g?gcBody(g,true):'<p class="none">No scans for this GC in the '+NAME[k].toLowerCase()+' file.</p>'; }
+    h+='<div class="panel '+k+'"><div class="cband">'+NAME[k]+'</div><div class="cbody">'+body+'</div></div>';
+  });
+  out.innerHTML=h;
+}
+/* ---------- hourly report (picture + text to share) ---------- */
+function hoursList(t){
+  var m=new Map(); t.entries.forEach(function(e){ var o=m.get(e.hour); if(!o){ o={hour:e.hour,n:0,k:new Set()}; m.set(e.hour,o); } o.n+=e.n; if(!e.other) o.k.add(e.key); });
+  return Array.from(m.values()).sort(function(a,b){return a.hour-b.hour;});
+}
+function reportData(tab,sel){
+  var t=state[tab];
+  if(sel==='all'){ var hs=hoursList(t); return {type:'all',hours:hs,total:hs.reduce(function(s,o){return s+o.n;},0)}; }
+  var groups=new Map(), tot=0, gcs=new Set();
+  t.entries.forEach(function(e){
+    if(e.hour!==sel) return;
+    var G=groups.get(e.layout); if(!G){ G={layout:e.layout||'(no layout)',block:e.block,n:0,rows:new Map()}; groups.set(e.layout,G); }
+    var R=G.rows.get(e.key); if(!R){ var m=e.phone?gcMap.get(e.phone):null; R={name:m?m.name:(e.other?e.acct:'Not in GC list'),id:m?idShort(m.id):'',phone:e.phone,n:0}; G.rows.set(e.key,R); }
+    R.n+=e.n; G.n+=e.n; tot+=e.n; if(!e.other) gcs.add(e.key);
+  });
+  var gl=Array.from(groups.values()).sort(function(a,b){return a.layout.localeCompare(b.layout,undefined,{numeric:true});});
+  gl.forEach(function(G){ G.rows=Array.from(G.rows.values()).sort(function(a,b){return b.n-a.n;}); });
+  return {type:'hour',hour:sel,groups:gl,total:tot,gcs:gcs.size};
+}
+function reportTitle(tab,d){ return d.type==='all'?NAME[tab].toUpperCase()+' SCAN RATE BY HOUR':NAME[tab].toUpperCase()+' HOURLY SCAN RATE '+hourKey(d.hour); }
+function reportText(tab,d){
+  var L=['*'+reportTitle(tab,d)+'*'];
+  if(d.type==='all'){
+    L.push('Total: '+fmt(d.total)+' scans',''); d.hours.forEach(function(o){ L.push(hrange(o.hour)+': '+fmt(o.n)+' scans, '+o.k.size+' GCs'); });
+  } else {
+    L.push('Total: '+fmt(d.total)+' scans | '+d.gcs+' GCs','');
+    d.groups.forEach(function(G){ L.push('*'+G.layout+'* ('+bname(G.block)+') - '+fmt(G.n)); G.rows.forEach(function(R){ L.push(R.name+(R.id?' ('+R.id+')':(R.phone?' ('+R.phone+')':''))+': '+fmt(R.n)); }); L.push(''); });
+  }
+  return L.join('\n').trim();
+}
+var COL={P:'#0a7a6a',S:'#6a3fb5',A:'#1f5fbf',D:'#b4531f',R:'#b02a6b',O:'#5b6877',ink:'#16202b',mut:'#566474',line:'#e1e5ea',soft:'#eef1f4'};
+function drawReport(tab,d){
+  var W=900,P=28,S=2,acc=COL[tab],RH=50,GH=46,H;
+  if(d.type==='all') H=214+d.hours.length*RH+84;
+  else { var rc=0; d.groups.forEach(function(G){ rc+=G.rows.length; }); H=214+d.groups.length*GH+rc*RH+84; }
+  var cv=document.createElement('canvas'); cv.width=W*S; cv.height=H*S;
+  var c=cv.getContext('2d'); c.scale(S,S);
+  var FONT='system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif';
+  function txt(s,x,y,size,w,color,al){ c.font=w+' '+size+'px '+FONT; c.fillStyle=color; c.textAlign=al||'left'; c.textBaseline='alphabetic'; c.fillText(s,x,y); }
+  function fit(s,maxW,size,w){ c.font=w+' '+size+'px '+FONT; s=String(s); if(c.measureText(s).width<=maxW) return s; while(s.length>1&&c.measureText(s+'…').width>maxW) s=s.slice(0,-1); return s+'…'; }
+  function box(x,y,w,h,col){ c.fillStyle=col; c.fillRect(x,y,w,h); }
+  box(0,0,W,H,'#ffffff');
+  box(0,0,W,96,acc);
+  txt(fit(reportTitle(tab,d),W-2*P,28,'800'),P,44,28,'800','#ffffff');
+  txt(d.type==='all'?'All hours in the uploaded file':hrange(d.hour),P,78,20,'500','#ffffff');
+  var stats=d.type==='all'?[['Total scans',fmt(d.total)],['Hours',String(d.hours.length)],['Best hour',d.hours.length?hr(d.hours.slice().sort(function(a,b){return b.n-a.n;})[0].hour):'-']]:[['Total scans',fmt(d.total)],['GCs who scanned',String(d.gcs)],['Scans per GC',d.gcs?f1(d.total/d.gcs):'0']];
+  var bw=(W-2*P-24)/3;
+  stats.forEach(function(s,i){ var x=P+i*(bw+12); box(x,110,bw,60,COL.soft); txt(s[0],x+14,132,14,'500',COL.mut); txt(s[1],x+14,160,26,'800',COL.ink); });
+  var y=184;
+  if(d.type==='all'){
+    txt('HOUR',P,y+22,14,'700',COL.mut); txt('SCANS',640,y+22,14,'700',COL.mut,'right'); txt('GCs',740,y+22,14,'700',COL.mut,'right'); txt('PER GC',W-P,y+22,14,'700',COL.mut,'right');
+  } else {
+    txt('GC NAME',P,y+22,14,'700',COL.mut); txt('VALINOR ID',350,y+22,14,'700',COL.mut); txt('PHONE',470,y+22,14,'700',COL.mut); txt('SCANS',W-P,y+22,14,'700',COL.mut,'right');
+  }
+  box(0,y+30,W,2,COL.line); y+=32;
+  if(d.type==='all'){
+    var mx=1; d.hours.forEach(function(o){ if(o.n>mx) mx=o.n; });
+    d.hours.forEach(function(o,i){
+      if(i%2) box(0,y,W,RH,'#f8f9fb');
+      txt(hrange(o.hour),P,y+32,21,'600',COL.ink);
+      box(220,y+19,Math.max(4,o.n/mx*250),12,acc);
+      txt(fmt(o.n),640,y+33,22,'800',COL.ink,'right'); txt(String(o.k.size),740,y+33,21,'500',COL.ink,'right'); txt(o.k.size?f1(o.n/o.k.size):'-',W-P,y+33,21,'500',COL.ink,'right');
+      y+=RH;
+    });
+  } else {
+    var m2=1; d.groups.forEach(function(G){ G.rows.forEach(function(R){ if(R.n>m2) m2=R.n; }); });
+    d.groups.forEach(function(G){
+      box(0,y,W,GH,COL.soft);
+      var ln=fit(G.layout,400,20,'800'); txt(ln,P,y+30,20,'800',COL.ink);
+      c.font='800 20px '+FONT; var lw=c.measureText(ln).width, pl=bname(G.block);
+      c.font='700 13px '+FONT; var pw=c.measureText(pl).width+16; box(P+lw+12,y+12,pw,22,COL[G.block]); txt(pl,P+lw+20,y+28,13,'700','#ffffff');
+      txt(fmt(G.n),W-P,y+31,20,'800',COL.ink,'right');
+      y+=GH;
+      G.rows.forEach(function(R){
+        txt(fit(R.name,310,21,'600'),P,y+32,21,'600',COL.ink);
+        txt(R.id||'-',350,y+32,20,'500',COL.mut); txt(R.phone||'',470,y+32,20,'500',COL.mut);
+        box(600,y+19,Math.max(3,R.n/m2*170),12,acc);
+        txt(fmt(R.n),W-P,y+33,22,'800',COL.ink,'right');
+        box(P,y+RH-1,W-2*P,1,COL.line);
+        y+=RH;
+      });
+    });
+  }
+  box(0,y+10,W,64,acc);
+  txt('GRAND TOTAL',P,y+50,22,'800','#ffffff'); txt(fmt(d.total),W-P,y+52,30,'800','#ffffff','right');
+  return cv;
+}
+function renderRep(tab){
+  var t=state[tab]; if(!t.entries) return;
+  var hs=hoursList(t);
+  if(t.sel===null||(t.sel!=='all'&&!hs.some(function(o){return o.hour===t.sel;}))) t.sel=hs.length?hs[hs.length-1].hour:'all';
+  var chips=hs.map(function(o){ return '<button class="chip" type="button" data-hour="'+o.hour+'" aria-pressed="'+(t.sel===o.hour)+'">'+hr(o.hour)+' to '+hr((o.hour+1)%24)+'<small>'+fmt(o.n)+' scans · '+o.k.size+' GCs</small></button>'; }).join('');
+  chips+='<button class="chip" type="button" data-hour="all" aria-pressed="'+(t.sel==='all')+'">All hours<small>Summary</small></button>';
+  $('#hchips'+tab).innerHTML=chips;
+  var d=reportData(tab,t.sel); t.cv=drawReport(tab,d); t.txt=reportText(tab,d); t.rname=reportTitle(tab,d).replace(/\s+/g,'-')+'.png';
+  $('#rimg'+tab).src=t.cv.toDataURL('image/png');
+  $('#rtxt'+tab).value=t.txt;
+}
+async function saveBlob(tab){
+  var t=state[tab]; if(!t.cv) return;
+  t.cv.toBlob(function(b){ if(!b){ toast('Could not make the picture.'); return; } b.arrayBuffer().then(function(buf){ saveFile(t.rname,buf); }); },'image/png');
+}
+function copyText(tab){
+  var t=state[tab], ta=$('#rtxt'+tab);
+  function fallback(){ ta.hidden=false; ta.focus(); ta.select(); var ok=false; try{ ok=document.execCommand('copy'); }catch(e){} toast(ok?'Copied. Paste it in WhatsApp.':'Press and hold the text below, then tap Copy.'); }
+  if(navigator.clipboard&&navigator.clipboard.writeText){ navigator.clipboard.writeText(t.txt).then(function(){ toast('Copied. Paste it in WhatsApp.'); },fallback); } else fallback();
+}
+function renderPanel(tab){
+  var t=state[tab], el=$('#panel'+tab), nm=NAME[tab];
+  var err=t.err?'<p class="err" role="alert">'+esc(t.err)+'</p>':'';
+  if(!t.entries){
+    el.innerHTML='<div class="pband"><h2>'+nm+' scan rate</h2></div><div class="pbody">'+err+
+      '<div class="drop" data-drop><p class="big">Upload the '+nm.toLowerCase()+' scan file</p><button class="btn solid" type="button" data-up>Choose file</button><p class="small">Excel or CSV. You can also drop the file here.</p></div>'+
+      '<ol class="steps"><li>Export the '+nm.toLowerCase()+' scan rate data (Excel or CSV).</li><li>Tap Choose file.</li><li>Your report appears here: each GC, the hours they scanned, their layout and block.</li></ol></div>';
+    $('#badge'+tab).textContent='Upload file'; return;
+  }
+  var bs=blockStats(t);
+  el.innerHTML='<div class="pband"><h2>'+nm+' scan rate</h2><span class="fname">'+esc(t.file)+'</span></div><div class="pbody" data-drop>'+err+
+    '<div class="bar"><button class="btn" type="button" data-up>Replace file</button><button class="btn solid" type="button" data-dl>Download Excel report</button></div>'+
+    '<div id="sum'+tab+'"></div>'+
+    '<div class="rep"><h3 class="sec">Hourly report to share</h3><div class="hchips" id="hchips'+tab+'"></div><img class="preview" id="rimg'+tab+'" alt="Hourly scan report picture"><div class="bar"><button class="btn solid" type="button" data-save>Save picture</button><button class="btn" type="button" data-copy>Copy text for WhatsApp</button></div><textarea class="ta" id="rtxt'+tab+'" readonly hidden aria-label="Report text"></textarea></div>'+
+    '<h3 class="sec">Every GC</h3>'+
+    '<div class="tools"><input type="search" data-q placeholder="Search name, phone or Valinor ID" aria-label="Search name, phone or Valinor ID" autocomplete="off"><select data-sort aria-label="Sort"><option value="most">Most scans first</option><option value="least">Fewest scans first</option><option value="name">Name A to Z</option></select></div>'+
+    '<div id="list'+tab+'"></div><div id="lay'+tab+'"></div>'+
+    '</div>';
+  $('#badge'+tab).textContent='✓ '+fmt(bs.gcs)+' GCs · '+fmt(bs.total)+' scans';
+  renderDyn(tab); renderRep(tab);
+}
+function renderDyn(tab){
+  var t=state[tab]; if(!t.entries) return;
+  var bs=blockStats(t), r=compute(t,t.block);
+  var chips='';
+  if(t.hasLayout){
+    chips='<div class="chips" role="group" aria-label="Block">'+[['All','All blocks',bs.total,bs.gcs]].concat(['A','D','R','O'].filter(function(b){return bs.s[b].n>0;}).map(function(b){return [b,bname(b),bs.s[b].n,bs.s[b].g.size];})).map(function(c){
+      return '<button class="chip" type="button" data-block="'+c[0]+'" aria-pressed="'+(t.block===c[0])+'">'+esc(c[1])+'<small>'+fmt(c[2])+' scans · '+fmt(c[3])+' GCs</small></button>';
+    }).join('')+'</div>';
+  }
+  $('#sum'+tab).innerHTML=chips+'<div class="cards"><div><div class="l">Total scans</div><div class="v">'+fmt(r.total)+'</div></div><div><div class="l">GCs who scanned</div><div class="v">'+fmt(r.gcs.filter(function(g){return !g.other;}).length)+'</div></div><div><div class="l">Scans per active hour</div><div class="v">'+f1(r.rate)+'</div></div></div>';
+  renderList(tab,r);
+  var lay=r.layouts;
+  $('#lay'+tab).innerHTML=(t.hasLayout&&lay.length)?'<details><summary>Scans by layout ('+lay.length+')</summary><div class="tw"><table><thead><tr><th>Layout</th><th>Block</th><th class="n">Scans</th><th class="n">GCs</th></tr></thead><tbody>'+lay.map(function(l){ return '<tr><td>'+esc(l.layout)+'</td><td>'+bpill(l.block)+'</td><td class="n">'+fmt(l.n)+'</td><td class="n">'+fmt(l.gcs.size)+'</td></tr>'; }).join('')+'</tbody></table></div></details>':'';
+}
+function renderList(tab,r){
+  var t=state[tab]; r=r||compute(t,t.block);
+  var q=t.q.trim(), list=r.gcs.filter(function(g){ return matches(g,q); });
+  if(q.length>=2&&t.block==='All'){
+    gcMap.forEach(function(m){ if(!r.map.has(m.phone)&&matches(m,q)) list.push({phone:m.phone,name:m.name,id:m.id,known:true,hours:new Map(),blocks:{A:0,D:0,R:0,O:0},total:0,active:0,avg:0}); });
+  }
+  list.sort(function(a,b){
+    if(t.sort==='name'){ var an=a.name?a.name.toLowerCase():'~'+a.phone, bn=b.name?b.name.toLowerCase():'~'+b.phone; return an<bn?-1:1; }
+    return t.sort==='least'?a.total-b.total:b.total-a.total;
+  });
+  var shown=list.slice(0,t.limit);
+  var h='<p class="count">'+(q?fmt(list.length)+' GC'+(list.length===1?'':'s')+' found':fmt(list.length)+' GCs')+'</p>';
+  if(!list.length) h+='<p class="none">No GC matches. Check the name, phone number or Valinor ID.</p>';
+  else h+='<div class="grid">'+shown.map(gcCard).join('')+'</div>'+(list.length>shown.length?'<button class="btn more" type="button" data-more>Show more ('+fmt(list.length-shown.length)+' left)</button>':'');
+  $('#list'+tab).innerHTML=h;
+}
+function setTab(tab){
+  state.tab=tab;
+  ['P','S'].forEach(function(k){ $('#tab'+k).setAttribute('aria-selected',k===tab?'true':'false'); $('#panel'+k).hidden=k!==tab; });
+}
+
+/* ---------- Excel report ---------- */
+async function saveFile(name,buf){
+  var d=null; try{ d=window.claude&&window.claude.use?await window.claude.use('downloads'):null; }catch(e){ d=null; }
+  if(d){ try{ await d.save({filename:name,data:buf}); }catch(e){ if(!e||e.code!=='declined') toast('The file could not be saved here. Open this page in a browser and try again.'); } return; }
+  try{ var a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})); a.download=name; document.body.appendChild(a); a.click(); a.remove(); }
+  catch(e){ toast('Downloads are not available here.'); }
+}
+function download(tab){
+  var t=state[tab]; if(!t.entries) return;
+  var r=compute(t,'All'), wb=XLSX.utils.book_new();
+  var gcs=r.gcs.slice().sort(function(a,b){return b.total-a.total;});
+  var s1=[['GC name','Phone','Valinor ID','Block','Layout(s)','Total scans','Active hours','Scans per active hour','Hours scanned (scans)']], s2=[['GC name','Phone','Valinor ID','Hour','Layout','Block','Scans']];
+  gcs.forEach(function(g){
+    var hrs=Array.from(g.hours.keys()).sort(function(a,b){return a-b;}), lays=new Set(), txt=[];
+    hrs.forEach(function(x){ var s=0; g.hours.get(x).forEach(function(v,l){ s+=v; if(l) lays.add(l); s2.push([g.known?g.name:(g.other?g.acct:'Not in GC list'),g.phone,g.id,hrange(x),l,l?bname(blockOf(l)):'',v]); }); txt.push(hrange(x)+' ('+s+')'); });
+    s1.push([g.known?g.name:(g.other?g.acct:'Not in GC list'),g.phone,g.id,['A','D','R','O'].filter(function(b){return g.blocks[b]>0;}).map(bname).join(' + '),Array.from(lays).join(', '),g.total,g.active,Math.round(g.avg*10)/10,txt.join('; ')]);
+  });
+  var s3=[['Layout','Block','Scans','GCs']]; r.layouts.forEach(function(l){ s3.push([l.layout,bname(l.block),l.n,l.gcs.size]); });
+  [['GC report',s1,[24,13,16,14,34,12,12,14,70]],['Hour by hour',s2,[24,13,16,16,28,12,10]],['Layouts',s3,[30,12,10,8]]].forEach(function(x){
+    var ws=XLSX.utils.aoa_to_sheet(x[1]); ws['!cols']=x[2].map(function(w){return {wch:w};}); XLSX.utils.book_append_sheet(wb,ws,x[0]);
+  });
+  var buf=XLSX.write(wb,{bookType:'xlsx',type:'array'});
+  saveFile('GC-'+NAME[tab].toLowerCase()+'-scan-rate-'+new Date().toISOString().slice(0,10)+'.xlsx',buf);
+}
+
+/* ---------- events ---------- */
+$('#main').addEventListener('click',function(e){
+  var b=e.target.closest('[data-up],[data-dl],[data-block],[data-more],[data-hour],[data-save],[data-copy]'); if(!b) return;
+  var tab=b.closest('.panel').dataset.tab, t=state[tab];
+  if(b.hasAttribute('data-up')) $('#file'+tab).click();
+  else if(b.hasAttribute('data-dl')) download(tab);
+  else if(b.hasAttribute('data-block')){ t.block=b.dataset.block; t.limit=40; renderDyn(tab); }
+  else if(b.hasAttribute('data-more')){ t.limit+=40; renderList(tab); }
+  else if(b.hasAttribute('data-hour')){ var hv=b.dataset.hour; t.sel=hv==='all'?'all':parseInt(hv,10); renderRep(tab); }
+  else if(b.hasAttribute('data-save')) saveBlob(tab);
+  else if(b.hasAttribute('data-copy')) copyText(tab);
+});
+$('#main').addEventListener('input',function(e){
+  var el=e.target, p=el.closest('.panel'); if(!p) return; var tab=p.dataset.tab, t=state[tab];
+  if(el.hasAttribute('data-q')){ t.q=el.value; t.limit=40; renderList(tab); }
+  else if(el.hasAttribute('data-sort')){ t.sort=el.value; renderList(tab); }
+});
+$('#vid').addEventListener('input',function(e){ var v=e.target.value.replace(/[^0-9a-zA-Z]/g,'').slice(0,5); if(v!==e.target.value) e.target.value=v; state.pick=''; renderCheck(); });
+$('#vid').addEventListener('keydown',function(e){ if(e.key==='Enter') renderCheck(); });
+$('#vidGo').addEventListener('click',renderCheck);
+$('#checkOut').addEventListener('click',function(e){ var b=e.target.closest('[data-pick]'); if(!b) return; state.pick=b.dataset.pick; renderCheck(); });
+['P','S'].forEach(function(k){
+  $('#tab'+k).addEventListener('click',function(){ setTab(k); });
+  $('#file'+k).addEventListener('change',function(e){ var f=e.target.files&&e.target.files[0]; e.target.value=''; if(f) loadFile(k,f); });
+  var p=$('#panel'+k);
+  p.addEventListener('dragover',function(e){ e.preventDefault(); });
+  p.addEventListener('drop',function(e){ e.preventDefault(); var f=e.dataTransfer&&e.dataTransfer.files&&e.dataTransfer.files[0]; if(f) loadFile(k,f); });
+});
+$('#gcnote').textContent=GC.length?'GC list saved in this page: '+fmt(GC.length)+' GCs. Scans are matched to each GC by phone number.':'No GC list is saved in this page, so GC names will not show.';
+renderPanel('P'); renderPanel('S'); setTab('P'); renderCheck();
+})();
+</script>
+</body>
+</html>
